@@ -33,6 +33,15 @@ BOMB_FILES = (
     "bomb_3.png",
     "bomb_4.png",
 )
+EXPLOSION_FILES = (
+    "explosion_1.png",
+    "explosion_2.png",
+    "explosion_3.png",
+    "explosion_4.png",
+    "explosion_5.png",
+    "explosion_6.png",
+    "explosion_7.png",
+)
 
 
 def main() -> None:
@@ -65,6 +74,13 @@ def main() -> None:
 
     for filename in BOMB_FILES:
         png_path = ASSET_ROOT / "items" / "bomb" / filename
+        specs.append({
+            "name": filename,
+            "data": png_path.read_bytes(),
+        })
+
+    for filename in EXPLOSION_FILES:
+        png_path = ASSET_ROOT / "items" / "explosion" / filename
         specs.append({
             "name": filename,
             "data": png_path.read_bytes(),

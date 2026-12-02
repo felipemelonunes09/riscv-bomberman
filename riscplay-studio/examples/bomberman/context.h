@@ -2,6 +2,7 @@
 #define CONTEXT_RISCPLAY_GAME_H
 
 #include "assets.h"
+#include "definition.h"
 #include <sys/_intsup.h>
 
 typedef struct {
@@ -27,6 +28,7 @@ typedef struct {
     int x;
     int y;
     unsigned radius;
+    unsigned timer;
     PlaceableAsset asset;
 } Explosion;
 
@@ -38,10 +40,11 @@ typedef struct {
     Map map;
     Character player;
     Character enemies[3];
-    Bomb bombs[10];
-    Explosion explosions[10];
+    Bomb bombs[MAX_BOMB_COUNT];
+    Explosion explosions[MAX_EXPLOSION_COUNT];
     uint16_t input;
-    unsigned bombs_count; 
+    unsigned bombs_count;
+    unsigned explosions_count;
 } Context;
 
 

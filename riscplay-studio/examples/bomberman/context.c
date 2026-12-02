@@ -14,6 +14,10 @@ Context* context_create(void) {
     context.player.direction = 2;
     context.player.frame = 0;
     context.player.moving = 0;
+    context.player.bomb_cooldown = 0;
+
+    context.bombs_count = 0;
+    context.explosions_count = 0;
 
     map_init(&context.map);
 

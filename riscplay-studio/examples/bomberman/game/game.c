@@ -2,6 +2,7 @@
 #include "game/render.h"
 #include "map.h"
 #include "bomb.h"
+#include "explosion.h"
 #include "assets.h"
 #include "../context.h"
 #include "../definition.h"
@@ -49,12 +50,28 @@ void game_renderMap(const Map *map)
 void game_renderPlaceables(Context *ctx)
 {
     RenderItem render_item;
-    for (int i = 0; i < ctx->bombs_count; i++)
+    unsigned i;
+
+    for (i = 0; i < ctx->bombs_count; i++)
     {
         render_item.asset  = &placeable_assets[ctx->bombs[i].asset];
         render_item.x      = ctx->bombs[i].x - 1;
         render_item.y      = ctx->bombs[i].y + 5;
         add_renderQueue(&render_item);
+    }
+
+    for (i = 0; i < ctx->explosions_count; i++)
+    {
+        unsigned capacity;
+
+        if (layer_index >= MAX_RENDER_ITEMS) return;
+
+        capacity = MAX_RENDER_ITEMS - layer_index;
+        layer_index += explosion_getRender(
+            &ctx->explosions[i],
+            &render_queue[layer_index],
+            capacity
+        );
     }
 }
 
@@ -178,9 +195,9 @@ void game_animateCharacter(Character* character) {
 void game_actionCharacter(Context* ctx, Character* character, int action) {
 
     if (character->bomb_cooldown > 0) return ;
-    if (character->bomb_cooldown >= MAX_BOMB_COUNT) return ;
+    if (ctx->bombs_count >= MAX_BOMB_COUNT) return ;
 
-    if (action == 1 && ctx->bombs_count < 20) {
+    if (action == 1) {
         bomb_init(&ctx->bombs[ctx->bombs_count]);
         ctx->bombs[ctx->bombs_count].x = character->x;
         ctx->bombs[ctx->bombs_count].y = character->y;
@@ -223,32 +240,38 @@ void game_playerTick(Context *ctx) {
 
 void game_placeableTick(Context* ctx)
 {
-    for (int i = 0; i < ctx->bombs_count; i++)
+    unsigned i = 0;
+
+    while (i < ctx->explosions_count)
     {
+        if (explosion_tick(&ctx->explosions[i]))
+        {
+            i++;
+            continue;
+        }
+
+        ctx->explosions_count--;
+
+        if (i != ctx->explosions_count)
+        {
+            Explosion* last_explosion = &ctx->explosions[ctx->explosions_count];
+
+            ctx->explosions[i].x = last_explosion->x;
+            ctx->explosions[i].y = last_explosion->y;
+            ctx->explosions[i].radius = last_explosion->radius;
+            ctx->explosions[i].timer = last_explosion->timer;
+            ctx->explosions[i].asset = last_explosion->asset;
+        }
+    }
+
+    i = 0;
+    while (i < ctx->bombs_count)
+    {
+        unsigned bombs_count = ctx->bombs_count;
+
         bomb_tick(ctx, &ctx->bombs[i]);
-        /*
-        Bomb* bomb = &ctx->bombs[i];
-        unsigned frame;
 
-        bomb->timer += FRAME_TIME_MS;
-
-        if (bomb->timer >= BOMB_EXPLOSION_TIME)
-        {
-            ctx->bombs[i] = ctx->bombs[ctx->bombs_count - 1];
-            ctx->bombs_count--;
-            i--;
-            continue;
-        }
-
-        if (bomb->timer >= BOMB_EXPLOSION_TIME)
-        {
-            bomb->asset = ASSET_PLACEABLE_BOMB_4;
-            continue;
-        }
-        
-        frame = ((unsigned)bomb->timer / BOMB_ANIMATION_FRAME_MS) % BOMB_ANIMATION_FRAME_COUNT;
-        bomb->asset = (PlaceableAsset) (ASSET_PLACEABLE_BOMB_1 + frame);
-        */
+        if (ctx->bombs_count == bombs_count) i++;
     }
 }
 

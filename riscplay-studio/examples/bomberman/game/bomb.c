@@ -21,19 +21,25 @@ void bomb_tick(Context* ctx, Bomb* bomb)
     {
         unsigned index = (unsigned)(bomb - ctx->bombs);
 
-        ctx->bombs_count--;
-
-        if (index != ctx->bombs_count) {
-            ctx->bombs[index] = ctx->bombs[ctx->bombs_count];
+        if (ctx->explosions_count < MAX_EXPLOSION_COUNT)
+        {
+            explosion_init(&ctx->explosions[ctx->explosions_count], bomb);
+            ctx->explosions_count++;
         }
 
-        Explosion* explosion;
-        explosion = &explosion_init(bomb);
-    }
+        ctx->bombs_count--;
 
-    if (bomb->timer >= BOMB_EXPLOSION_TIME)
-    {
-        bomb->asset = ASSET_PLACEABLE_BOMB_4;
+        if (index != ctx->bombs_count)
+        {
+            Bomb* last_bomb = &ctx->bombs[ctx->bombs_count];
+
+            ctx->bombs[index].x = last_bomb->x;
+            ctx->bombs[index].y = last_bomb->y;
+            ctx->bombs[index].timer = last_bomb->timer;
+            ctx->bombs[index].countdown = last_bomb->countdown;
+            ctx->bombs[index].asset = last_bomb->asset;
+        }
+
         return;
     }
 

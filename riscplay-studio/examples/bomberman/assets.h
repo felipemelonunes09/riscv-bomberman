@@ -28,7 +28,24 @@ typedef enum {
     ASSET_CHAR_DEAD_6,
     ASSET_COUNT,
     ASSET_PLAYER_IDLE = ASSET_CHAR_WALK_RIGHT_0
-} AssetState;
+} CharacterAsset;
+
+typedef enum {
+    ASSET_TILE_BRICK = 0,
+    ASSET_TILE_GRASS,
+    ASSET_TILE_STONE,
+    ASSET_TILE_WALL,
+    TILE_ASSET_COUNT
+} TileAsset;
+
+typedef enum {
+    ASSET_PLACEABLE_BOMB_1 = 0,
+    ASSET_PLACEABLE_BOMB_2,
+    ASSET_PLACEABLE_BOMB_3,
+    ASSET_PLACEABLE_BOMB_4, 
+    ASSET_PLACEABLE_EXPLOSION_1,
+    PLACEABLE_COUNT
+} PlaceableAsset;
 
 typedef struct {
     uint32_t palette;
@@ -37,6 +54,8 @@ typedef struct {
     uint16_t height;
 } Asset;
 
-extern const Asset assets[ASSET_COUNT];
+extern const Asset assets[ASSET_COUNT]; // WIP: Change to CharacterAssets
+extern const Asset tile_assets[TILE_ASSET_COUNT];
+extern const Asset placeable_assets[PLACEABLE_COUNT];
 
 #endif

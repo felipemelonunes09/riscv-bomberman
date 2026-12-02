@@ -29,8 +29,10 @@ CFLAGS := -Os -std=gnu99 -ffreestanding -fno-builtin \
 	-fno-unwind-tables -fno-asynchronous-unwind-tables \
 	-fno-tree-loop-distribute-patterns
 LDFLAGS := -nostdlib -nostartfiles -static -Wl,--no-relax,--gc-sections
-C_SOURCES := $(wildcard $(PROJECT_DIR)/*.c) $(SDK_DIR)/riscplay_audio.c
-HEADERS := $(wildcard $(PROJECT_DIR)/*.h) $(wildcard $(SDK_DIR)/*.h)
+PROJECT_C_SOURCES := $(shell find "$(PROJECT_DIR)" -type f -name '*.c')
+PROJECT_HEADERS := $(shell find "$(PROJECT_DIR)" -type f -name '*.h')
+C_SOURCES := $(PROJECT_C_SOURCES) $(SDK_DIR)/riscplay_audio.c
+HEADERS := $(PROJECT_HEADERS) $(wildcard $(SDK_DIR)/*.h)
 ELF := $(BUILD_DIR)/bomberman.elf
 BIN := $(BUILD_DIR)/bomberman.bin
 PACKAGE := $(SERVER_BUILD_DIR)/bomberman.json.prog

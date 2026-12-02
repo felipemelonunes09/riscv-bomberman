@@ -1,0 +1,260 @@
+#include "game.h"
+#include "game/render.h"
+#include "map.h"
+#include "bomb.h"
+#include "assets.h"
+#include "../context.h"
+#include "../definition.h"
+#include "bomberman_audio.h"
+#include <complex.h>
+#include <stdint.h>
+#include <sys/_intsup.h>
+#include <sys/cdefs.h>
+
+static RenderItem render_queue[MAX_RENDER_ITEMS];
+static unsigned layer_index = 0;
+
+
+static int add_renderQueue(const RenderItem *item)
+{
+    if (layer_index >= MAX_RENDER_ITEMS)
+        return 0;
+
+    render_queue[layer_index] = *item;
+    layer_index++;
+
+    return 1;
+}
+
+void game_renderPlayer(Character* player) {
+    
+    RenderItem player_render;
+    player_render.asset = &assets[player->asset];
+    player_render.x     = player->x;
+    player_render.y     = player->y;
+
+    add_renderQueue(&player_render);
+}
+
+void game_renderMap(const Map *map)
+{
+    unsigned capacity;
+
+    if (layer_index >= MAX_RENDER_ITEMS) return;
+
+    capacity = MAX_RENDER_ITEMS - layer_index;
+    layer_index += map_getRender(map, &render_queue[layer_index], capacity);
+}
+
+void game_renderPlaceables(Context *ctx)
+{
+    RenderItem render_item;
+    for (int i = 0; i < ctx->bombs_count; i++)
+    {
+        render_item.asset  = &placeable_assets[ctx->bombs[i].asset];
+        render_item.x      = ctx->bombs[i].x - 1;
+        render_item.y      = ctx->bombs[i].y + 5;
+        add_renderQueue(&render_item);
+    }
+}
+
+const RenderItem* game_getRender(Context *ctx, unsigned *count)
+{
+    layer_index = 0;
+    
+    if (count == 0) return 0;
+
+    *count = 0;
+
+    game_renderMap(&ctx->map);
+    game_renderPlaceables(ctx);
+    // change this to game_renderCharacter(ctx->player)
+    game_renderPlayer(&ctx->player);
+
+    *count = layer_index;
+    return render_queue;
+}
+
+int game_checkCollision(Context *ctx, Character *character, int x, int y) {
+
+    int left;
+    int right;
+    int top;
+    int bottom;
+    int tile_left;
+    int tile_right;
+    int tile_top;
+    int tile_bottom;
+    int tile_x;
+    int tile_y;
+
+    char tile;
+
+    (void) character;
+    
+    if (x < 0 || x > SCREEN_W - (int) (CHAR_WIDTH)) return 1;
+    if (y < 0 || y > SCREEN_H - (int) CHAR_HEIGHT) return 1;
+
+    left    = x + PLAYER_HITBOX_X;
+    top     = y + PLAYER_HITBOX_Y;
+    right   = left + PLAYER_HITBOX_WIDTH - 1;
+    bottom  = top + PLAYER_HITBOX_HEIGHT - 1;
+
+
+    if (left < 0 || right >= MAP_WIDTH * TILE_SIZE) return 1;
+    if (top < MAP_OFFSET_Y || bottom >= MAP_OFFSET_Y + MAP_HEIGHT * TILE_SIZE) return 1;
+
+    tile_left = left / TILE_SIZE;
+    tile_right = right / TILE_SIZE;
+    tile_top = (top - MAP_OFFSET_Y) / TILE_SIZE;
+    tile_bottom = (bottom - MAP_OFFSET_Y) / TILE_SIZE;
+
+    for (tile_y = tile_top; tile_y <= tile_bottom; tile_y++)
+    {
+        for (tile_x = tile_left; tile_x <= tile_right; tile_x++)
+        {
+            tile = ctx->map.tiles[tile_y][tile_x];
+            if (tile == 'W' || tile == 'B') return 1;
+        }
+    }
+
+    return 0;
+}
+
+void game_moveCharacter(Context *ctx, Character* character, int dx, int dy)
+{
+    if (game_checkCollision(ctx, character, character->x + dx, character->y + dy)) {
+        return;
+    }
+
+    character->x += dx;
+    character->y += dy;
+
+    if (dx < 0) {
+        character->direction = 1; // left
+        character->moving = 1;
+    } else if (dx > 0) {
+        character->direction = 2; // right
+        character->moving = 1;
+    } else if (dy < 0) {
+        character->direction = 3; // up
+        character->moving = 1;
+    } else if (dy > 0) {
+        character->direction = 4; // down
+        character->moving = 1;
+    } else {
+        character->moving = 0;
+    }
+}
+
+
+void game_animateCharacter(Character* character) {
+    if (character->moving) {
+        unsigned animation = (character->frame / 8u) % 3u;
+        if (character->direction == 1)
+            character->asset = ASSET_CHAR_WALK_LEFT_0 + animation;
+        else if (character->direction == 2)
+            character->asset = ASSET_CHAR_WALK_RIGHT_0 + animation;
+        else if (character->direction == 3)
+            character->asset = ASSET_CHAR_WALK_UP_0 + animation;
+        else
+            character->asset = ASSET_CHAR_WALK_DOWN_0 + animation;
+        character->frame++;
+        if ((character->frame % 16u) == 0)
+            bomberman_audio_walk();
+    } else {
+        character->frame = 0;
+        if (character->direction == 1)
+            character->asset = ASSET_CHAR_WALK_LEFT_0;
+        else if (character->direction == 2)
+            character->asset = ASSET_CHAR_WALK_RIGHT_0;
+        else if (character->direction == 3)
+            character->asset = ASSET_CHAR_WALK_UP_0;
+        else
+            character->asset = ASSET_CHAR_WALK_DOWN_0;
+    }
+}
+
+void game_actionCharacter(Context* ctx, Character* character, int action) {
+
+    if (character->bomb_cooldown > 0) return ;
+    if (character->bomb_cooldown >= MAX_BOMB_COUNT) return ;
+
+    if (action == 1 && ctx->bombs_count < 20) {
+        bomb_init(&ctx->bombs[ctx->bombs_count]);
+        ctx->bombs[ctx->bombs_count].x = character->x;
+        ctx->bombs[ctx->bombs_count].y = character->y;
+        ctx->bombs_count++;
+    }
+
+    character->bomb_cooldown = BOMB_PLACEMENT_COOLDOWN_FRAMES;
+}
+
+void game_playerTick(Context *ctx) {
+    Character *player = &ctx->player;
+    uint32_t input = ctx->input;
+
+    if (player->bomb_cooldown > 0) player->bomb_cooldown--; 
+
+    if (input & (1u << 7)) {
+        game_moveCharacter(ctx, player, -2, 0);
+    }
+    else if (input & (1u << 5)) {
+        game_moveCharacter(ctx, player, 2, 0);
+    }
+    else if (input & (1u << 4)) {
+        game_moveCharacter(ctx, player, 0, -2);
+    }
+    else if (input & (1u << 6)) {
+        game_moveCharacter(ctx, player, 0, 2);
+    }
+    else {
+        player->moving = 0;
+    }
+
+
+    if (input & (1u << 14)) {
+        game_actionCharacter(ctx, player, 1);
+    }
+
+    game_animateCharacter(player);
+}
+
+
+void game_placeableTick(Context* ctx)
+{
+    for (int i = 0; i < ctx->bombs_count; i++)
+    {
+        bomb_tick(ctx, &ctx->bombs[i]);
+        /*
+        Bomb* bomb = &ctx->bombs[i];
+        unsigned frame;
+
+        bomb->timer += FRAME_TIME_MS;
+
+        if (bomb->timer >= BOMB_EXPLOSION_TIME)
+        {
+            ctx->bombs[i] = ctx->bombs[ctx->bombs_count - 1];
+            ctx->bombs_count--;
+            i--;
+            continue;
+        }
+
+        if (bomb->timer >= BOMB_EXPLOSION_TIME)
+        {
+            bomb->asset = ASSET_PLACEABLE_BOMB_4;
+            continue;
+        }
+        
+        frame = ((unsigned)bomb->timer / BOMB_ANIMATION_FRAME_MS) % BOMB_ANIMATION_FRAME_COUNT;
+        bomb->asset = (PlaceableAsset) (ASSET_PLACEABLE_BOMB_1 + frame);
+        */
+    }
+}
+
+void game_tick(Context *ctx)
+{
+    game_playerTick(ctx);
+    game_placeableTick(ctx);
+
+}

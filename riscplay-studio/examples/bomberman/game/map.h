@@ -1,0 +1,11 @@
+#ifndef MAP_RISCPLAY_GAME_H
+#define MAP_RISCPLAY_GAME_H
+
+#include "../context.h"
+#include "render.h"
+
+void map_init(Map *map);
+
+unsigned map_getRender(const Map *map, RenderItem *output, unsigned capacity);
+
+#endif

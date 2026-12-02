@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Bomberman loader package with all character sprites."""
+"""Build the Bomberman loader package with character and map sprites."""
 
 from __future__ import annotations
 
@@ -20,6 +20,18 @@ ASSET_FOLDERS = (
     "walk/down",
     "walk/up",
     "dead",
+)
+TILE_FILES = (
+    "brick.png",
+    "floor_grass.png",
+    "floor_stone.png",
+    "wall.png",
+)
+BOMB_FILES = (
+    "bomb_1.png",
+    "bomb_2.png",
+    "bomb_3.png",
+    "bomb_4.png",
 )
 
 
@@ -43,6 +55,20 @@ def main() -> None:
                 "name": f"{folder.replace('/', '_')}_{int(png_path.stem) - 1}.png",
                 "data": png_path.read_bytes(),
             })
+
+    for filename in TILE_FILES:
+        png_path = ASSET_ROOT / "tiles" / filename
+        specs.append({
+            "name": filename,
+            "data": png_path.read_bytes(),
+        })
+
+    for filename in BOMB_FILES:
+        png_path = ASSET_ROOT / "items" / "bomb" / filename
+        specs.append({
+            "name": filename,
+            "data": png_path.read_bytes(),
+        })
 
     asset_binary, _header, entries = convert(specs, base=ASSET_BASE)
     writes = list(struct.iter_unpack("<II", asset_binary))

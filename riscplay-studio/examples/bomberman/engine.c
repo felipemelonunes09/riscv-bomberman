@@ -1,9 +1,19 @@
 #include "engine.h"
+#include "assets.h"
 #include "context.h"
-#include "bomberman_audio.h"
+#include "game/game.h"
+#include "definition.h"
+#include "game/render.h"
+#include <stdint.h>
 
-static const uint32_t FRAMEBUFFER = 0xA080u;
-static const uint32_t DARK_BLUE = 0xFF080C18u;
+static const uint32_t FRAMEBUFFERS[2] = {
+    0xA080u,
+    0x18180u
+};
+
+static const uint32_t DARK_BLUE     = 0xFF080C18u;
+static unsigned display_buffer      = 0;
+static unsigned draw_buffer         = 1;
 
 Context* engine_createContext() {
     return context_create();
@@ -22,10 +32,16 @@ void wait_pixelUnit(void) {
     __asm__ volatile(".insn r 0x2B, 0x1, 0x00, x0, x0, x0" : : : "memory");
 }
 
-static void select_framebuffer(uint32_t framebuffer)
+static void select_Framebuffer(uint32_t FRAMEBUFFERS)
 {
     uint32_t offset = 0;
-    __asm__ volatile(".insn r 0x2B, 0x0, 0x01, x0, %0, %1": : "r"(framebuffer), "r"(offset) : "memory");
+    __asm__ volatile(".insn r 0x2B, 0x0, 0x01, x0, %0, %1": : "r"(FRAMEBUFFERS), "r"(offset) : "memory");
+}
+
+static void process_pixelUnitEnd(void)
+{
+    process_pixelUnit(0x50000000u, 0);
+    __asm__ volatile(".insn r 0x2B, 0x1, 0x00, x0, x0, x0" : : : "memory");
 }
 
 static void engine_drawAsset(const Asset* asset, int x, int y)
@@ -49,7 +65,7 @@ static void engine_drawAsset(const Asset* asset, int x, int y)
 
     process_pixelUnit(copy_command, copy_parameters);
 
-    destination = FRAMEBUFFER + (uint32_t)(y * 320) + (uint32_t)x;
+    destination = FRAMEBUFFERS[draw_buffer] + (uint32_t)(y * 320) + (uint32_t)x;
 
     render_command = 0x20000000u | (destination << 7) | (2u << 3) | ((asset->width & 0x70u) >> 4);
     render_parameters = ((uint32_t)(asset->width & 0x0Fu) << 28) | ((uint32_t)asset->height << 21) | (((uint32_t)x & 0x3FFu) << 11) | (((uint32_t)y & 0x1FFu) << 2);
@@ -57,24 +73,72 @@ static void engine_drawAsset(const Asset* asset, int x, int y)
     process_pixelUnit(render_command, render_parameters);
 }
 
+static unsigned tile_to_asset(char tile) 
+{
+    switch (tile)
+    {
+        case 'B'    : return ASSET_TILE_BRICK;
+        case 'W'    : return ASSET_TILE_WALL;
+        case 'S'    : return ASSET_TILE_STONE;
+        case 'G'    : 
+        default     : return ASSET_TILE_GRASS;
+    }
+}
 
-void engine_draw(Engine *engine) {
+static void engine_mapTile(TileAsset asset_id, int x, int y)
+{
+    if ((unsigned)asset_id >= TILE_ASSET_COUNT)
+        return;
 
-    Character *player = &engine->ctx->player;
-    const Asset *player_asset;
+    engine_drawAsset(&tile_assets[asset_id], x, y);
+}
+
+static void engine_drawMap(const Map *map)
+{
+    for (int y = 0; y < MAP_HEIGHT; y++)
+    {
+        for (int x = 0; x < MAP_WIDTH; x++)
+        {
+            TileAsset asset_id =
+                tile_to_asset(map->tiles[y][x]);
+
+            engine_mapTile(
+                asset_id,
+                x * TILE_SIZE,
+                MAP_OFFSET_Y + y * TILE_SIZE
+            );
+        }
+    }
+}
+
+
+void engine_draw(Engine *engine) 
+{
+    const RenderItem* render_items;
     uint32_t fill_command;
+    uint32_t target;
+    unsigned previous_display;
+    unsigned i;
+    unsigned render_count;
 
-    fill_command = 0x30000000u | (FRAMEBUFFER << 7);
+    render_items = game_getRender(engine->ctx, &render_count);
+
+    target = FRAMEBUFFERS[draw_buffer];
+    fill_command = 0x30000000u | (target << 7);
+
     process_pixelUnit(fill_command, DARK_BLUE);
-    wait_pixelUnit();
 
-    if ((unsigned)player->asset < ASSET_COUNT) {
-        player_asset = &assets[player->asset];
-        engine_drawAsset(player_asset, player->x, player->y);
+    for (i = 0; i < render_count; i++)
+    {
+        engine_drawAsset(render_items[i].asset, render_items[i].x, render_items[i].y);
     }
 
     wait_pixelUnit();
-    select_framebuffer(FRAMEBUFFER);
+    select_Framebuffer(target);
+
+    previous_display    = display_buffer;
+    display_buffer      = draw_buffer;
+    draw_buffer         = previous_display; 
 }
 
 static uint16_t engine_input(void)
@@ -84,72 +148,29 @@ static uint16_t engine_input(void)
     return (uint16_t)((~value >> 16) & 0xFFFFu);
 }
 
-void engine_flip(Engine *engine) {
-    Character *player = &engine->ctx->player;
-    uint16_t input = engine_input();
 
-    player->moving = 0;
+void engine_tick(Engine *engine) {
+    engine->ctx->input = engine_input();
+    game_tick(engine->ctx);
 
-    if (input & (1u << 7)) {
-        player->x -= 2;
-        player->direction = 1;
-        player->facing = -1;
-        player->moving = 1;
-    }
-    if (input & (1u << 5)) {
-        player->x += 2;
-        player->direction = 2;
-        player->facing = 1;
-        player->moving = 1;
-    }
-    if (input & (1u << 4)) {
-        player->y -= 2;
-        player->direction = 3;
-        player->moving = 1;
-    }
-    if (input & (1u << 6)) {
-        player->y += 2;
-        player->direction = 4;
-        player->moving = 1;
-    }
-
-    if (player->x < 0) player->x = 0;
-    if (player->x > 320 - CHAR_WIDTH) player->x = 320 - CHAR_WIDTH;
-    if (player->y < 0) player->y = 0;
-    if (player->y > 180 - CHAR_HEIGHT) player->y = 180 - CHAR_HEIGHT;
-
-    if (player->moving) {
-        unsigned animation = (player->frame / 8u) % 3u;
-        if (player->direction == 1)
-            player->asset = ASSET_CHAR_WALK_LEFT_0 + animation;
-        else if (player->direction == 2)
-            player->asset = ASSET_CHAR_WALK_RIGHT_0 + animation;
-        else if (player->direction == 3)
-            player->asset = ASSET_CHAR_WALK_UP_0 + animation;
-        else
-            player->asset = ASSET_CHAR_WALK_DOWN_0 + animation;
-        player->frame++;
-        if ((player->frame % 16u) == 0)
-            bomberman_audio_walk();
-    } else {
-        player->frame = 0;
-        if (player->direction == 1)
-            player->asset = ASSET_CHAR_WALK_LEFT_0;
-        else if (player->direction == 2)
-            player->asset = ASSET_CHAR_WALK_RIGHT_0;
-        else if (player->direction == 3)
-            player->asset = ASSET_CHAR_WALK_UP_0;
-        else
-            player->asset = ASSET_CHAR_WALK_DOWN_0;
-    }
 }
 
 void engine_init(Engine *engine) {
     engine->ctx = engine_createContext();
     uint32_t fill_command;
-    fill_command = 0x30000000u | (FRAMEBUFFER << 7);
     
+    display_buffer  = 0;
+    draw_buffer     = 1;
+
+    // Cleaning both buffers
+    fill_command = 0x30000000u | (FRAMEBUFFERS[display_buffer] << 7);
     process_pixelUnit(fill_command, DARK_BLUE);
+
+    fill_command = 0x30000000u | (FRAMEBUFFERS[draw_buffer] << 7);
+    process_pixelUnit(fill_command, DARK_BLUE);
+
+    process_pixelUnitEnd();
+
     wait_pixelUnit();
-    select_framebuffer(FRAMEBUFFER);
+    select_Framebuffer(FRAMEBUFFERS[display_buffer]);
 }

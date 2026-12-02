@@ -10,7 +10,7 @@ int main(void) {
     bomberman_audio_init();
 
     for (;;) {
-        engine_flip(&engine);
+        engine_tick(&engine);
         engine_draw(&engine);
         bomberman_audio_tick();
     }

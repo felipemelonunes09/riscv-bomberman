@@ -1,6 +1,6 @@
 #include "assets.h"
 
-const Asset assets[ASSET_COUNT] = {
+const Asset assets[ASSET_COUNT] = { // WIP: Change to character_assets
     [ASSET_CHAR_WALK_LEFT_0]  = {0x100000u, 0x100100u, 16, 24},
     [ASSET_CHAR_WALK_LEFT_1]  = {0x100160u, 0x100260u, 16, 24},
     [ASSET_CHAR_WALK_LEFT_2]  = {0x1002C0u, 0x1003C0u, 16, 24},
@@ -24,4 +24,18 @@ const Asset assets[ASSET_COUNT] = {
     [ASSET_CHAR_DEAD_4]       = {0x101600u, 0x101700u, 16, 24},
     [ASSET_CHAR_DEAD_5]       = {0x101760u, 0x101860u, 16, 24},
     [ASSET_CHAR_DEAD_6]       = {0x1018C0u, 0x1019C0u, 16, 24}
+};
+
+const Asset tile_assets[TILE_ASSET_COUNT] = {
+    [ASSET_TILE_BRICK]  = { 0x101A20u, 0x101B20u, 16, 16 },
+    [ASSET_TILE_GRASS]  = { 0x101B60u, 0x101C60u, 16, 16 },
+    [ASSET_TILE_STONE]  = { 0x101CA0u, 0x101DA0u, 16, 16 },
+    [ASSET_TILE_WALL]   = { 0x101DE0u, 0x101EE0u, 16, 16 }
+};
+
+const Asset placeable_assets[PLACEABLE_COUNT] = {
+    [ASSET_PLACEABLE_BOMB_1] = { 0x101F20u, 0x102020u, 16, 16 },
+    [ASSET_PLACEABLE_BOMB_2] = { 0x102060u, 0x102160u, 16, 16 },
+    [ASSET_PLACEABLE_BOMB_3] = { 0x1021A0u, 0x1022A0u, 16, 16 },
+    [ASSET_PLACEABLE_BOMB_4] = { 0x1022E0u, 0x1023E0u, 16, 16 }
 };

@@ -1,6 +1,5 @@
 #ifndef ENGINE_RISCPLAY_GAME_H
 #define ENGINE_RISCPLAY_GAME_H
-#include <stdint.h>
 #include "context.h"
 
 typedef struct {
@@ -18,7 +17,7 @@ typedef struct {
 
 void engine_init(Engine *engine);
 void engine_draw(Engine *engine);
-void engine_flip(Engine *engine);
+void engine_tick(Engine *engine);
 void engine_kill(Engine *engine);
 
 Context* engine_createContext(void);

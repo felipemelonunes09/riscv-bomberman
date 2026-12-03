@@ -21,5 +21,25 @@ Context* context_create(void) {
 
     map_init(&context.map);
 
+    context.enemies_count = 3;
+
+    context.enemies[0].x = 24;
+    context.enemies[0].y = 24;
+
+    context.enemies[1].x = 264;
+    context.enemies[1].y = 24;
+
+    context.enemies[2].x = 152;
+    context.enemies[2].y = 120;
+
+    for (unsigned i = 0; i < context.enemies_count; i++) {
+        context.enemies[i].direction = ENEMY_DOWN;
+        context.enemies[i].frame = 0;
+        context.enemies[i].move_timer = 0;
+        context.enemies[i].active = 1;
+    }
+
+    context.state = GAME_STATE_PLAYING;
+
     return &context;
 }

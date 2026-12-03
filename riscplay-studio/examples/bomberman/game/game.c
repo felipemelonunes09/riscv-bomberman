@@ -37,6 +37,24 @@ void game_renderPlayer(Character* player) {
     add_renderQueue(&player_render);
 }
 
+void game_renderEnemies(Context *ctx)
+{
+    RenderItem enemy_render;
+    unsigned i;
+
+    for (i = 0; i < ctx->enemies_count; i++)
+    {
+        if (!ctx->enemies[i].active)
+            continue;
+
+        enemy_render.asset = &enemy_assets[ASSET_ENEMY_PURPLE];
+        enemy_render.x = ctx->enemies[i].x;
+        enemy_render.y = ctx->enemies[i].y;
+
+        add_renderQueue(&enemy_render);
+    }
+}
+
 void game_renderMap(const Map *map)
 {
     unsigned capacity;
@@ -87,6 +105,7 @@ const RenderItem* game_getRender(Context *ctx, unsigned *count)
     game_renderPlaceables(ctx);
     // change this to game_renderCharacter(ctx->player)
     game_renderPlayer(&ctx->player);
+    game_renderEnemies(ctx);
 
     *count = layer_index;
     return render_queue;
@@ -277,7 +296,9 @@ void game_placeableTick(Context* ctx)
 
 void game_tick(Context *ctx)
 {
+    if (ctx->state == GAME_STATE_GAME_OVER)
+        return;
+
     game_playerTick(ctx);
     game_placeableTick(ctx);
-
 }

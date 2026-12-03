@@ -53,6 +53,11 @@ typedef enum {
     PLACEABLE_COUNT
 } PlaceableAsset;
 
+typedef enum {
+    ASSET_ENEMY_PURPLE = 0,
+    ENEMY_ASSET_COUNT
+} EnemyAsset;
+
 typedef struct {
     uint32_t palette;
     uint32_t pixels;
@@ -63,5 +68,6 @@ typedef struct {
 extern const Asset assets[ASSET_COUNT]; // WIP: Change to CharacterAssets
 extern const Asset tile_assets[TILE_ASSET_COUNT];
 extern const Asset placeable_assets[PLACEABLE_COUNT];
+extern const Asset enemy_assets[ENEMY_ASSET_COUNT];
 
 #endif

@@ -47,3 +47,12 @@ const Asset placeable_assets[PLACEABLE_COUNT] = {
     [ASSET_PLACEABLE_EXPLOSION_6] = { 0x102E20u, 0x102F20u, 32, 32 },
     [ASSET_PLACEABLE_EXPLOSION_7] = { 0x103020u, 0x103120u, 32, 32 }
 };
+
+const Asset enemy_assets[ENEMY_ASSET_COUNT] = {
+    [ASSET_ENEMY_PURPLE] = {
+        0x103220u,
+        0x103320u,
+        24,
+        24
+    }
+};

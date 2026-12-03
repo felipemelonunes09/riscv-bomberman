@@ -42,7 +42,9 @@ EXPLOSION_FILES = (
     "explosion_6.png",
     "explosion_7.png",
 )
-
+ENEMY_FILES = (
+    "purple_1.png",
+)
 
 def main() -> None:
     if len(sys.argv) != 3:
@@ -85,6 +87,13 @@ def main() -> None:
             "name": filename,
             "data": png_path.read_bytes(),
         })
+
+    for filename in ENEMY_FILES:
+            png_path = ASSET_ROOT / "enemies" / filename
+            specs.append({
+                "name": filename,
+                "data": png_path.read_bytes(),
+            })
 
     asset_binary, _header, entries = convert(specs, base=ASSET_BASE)
     writes = list(struct.iter_unpack("<II", asset_binary))

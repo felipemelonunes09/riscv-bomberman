@@ -16,6 +16,22 @@ typedef struct {
     unsigned bomb_cooldown;
 } Character;
 
+typedef enum {
+    ENEMY_UP,
+    ENEMY_DOWN,
+    ENEMY_LEFT,
+    ENEMY_RIGHT
+} EnemyDirection;
+
+typedef struct {
+    int x;
+    int y;
+    EnemyDirection direction;
+    unsigned frame;
+    unsigned move_timer;
+    unsigned active;
+} Enemy;
+
 typedef struct {
     int x;
     int y;
@@ -39,12 +55,14 @@ typedef struct {
 typedef struct {
     Map map;
     Character player;
-    Character enemies[3];
+    Enemy enemies[3];
     Bomb bombs[MAX_BOMB_COUNT];
     Explosion explosions[MAX_EXPLOSION_COUNT];
+    GameState state;
     uint16_t input;
     unsigned bombs_count;
     unsigned explosions_count;
+    unsigned enemies_count;
 } Context;
 
 

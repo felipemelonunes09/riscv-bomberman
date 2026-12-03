@@ -30,4 +30,9 @@
 #define PLAYER_HITBOX_WIDTH 12
 #define PLAYER_HITBOX_HEIGHT 12
 
+typedef enum {
+    GAME_STATE_PLAYING,
+    GAME_STATE_GAME_OVER
+} GameState;
+
 #endif

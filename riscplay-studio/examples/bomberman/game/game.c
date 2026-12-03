@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <sys/_intsup.h>
 #include <sys/cdefs.h>
+#include "enemy.h"
 
 static RenderItem render_queue[MAX_RENDER_ITEMS];
 static unsigned layer_index = 0;
@@ -111,37 +112,55 @@ const RenderItem* game_getRender(Context *ctx, unsigned *count)
     return render_queue;
 }
 
-int game_checkCollision(Context *ctx, Character *character, int x, int y) {
-
+static int game_checkCollisionBox(
+    Context *ctx,
+    int x,
+    int y,
+    int entity_width,
+    int entity_height,
+    int hitbox_x,
+    int hitbox_y,
+    int hitbox_width,
+    int hitbox_height
+)
+{
     int left;
     int right;
     int top;
     int bottom;
+
     int tile_left;
     int tile_right;
     int tile_top;
     int tile_bottom;
+
     int tile_x;
     int tile_y;
 
     char tile;
 
-    (void) character;
-    
-    if (x < 0 || x > SCREEN_W - (int) (CHAR_WIDTH)) return 1;
-    if (y < 0 || y > SCREEN_H - (int) CHAR_HEIGHT) return 1;
+    if (x < 0 || x > SCREEN_W - entity_width)
+        return 1;
 
-    left    = x + PLAYER_HITBOX_X;
-    top     = y + PLAYER_HITBOX_Y;
-    right   = left + PLAYER_HITBOX_WIDTH - 1;
-    bottom  = top + PLAYER_HITBOX_HEIGHT - 1;
+    if (y < 0 || y > SCREEN_H - entity_height)
+        return 1;
 
+    left = x + hitbox_x;
+    right = left + hitbox_width - 1;
 
-    if (left < 0 || right >= MAP_WIDTH * TILE_SIZE) return 1;
-    if (top < MAP_OFFSET_Y || bottom >= MAP_OFFSET_Y + MAP_HEIGHT * TILE_SIZE) return 1;
+    top = y + hitbox_y;
+    bottom = top + hitbox_height - 1;
+
+    if (left < 0 || right >= MAP_WIDTH * TILE_SIZE)
+        return 1;
+
+    if (top < MAP_OFFSET_Y ||
+        bottom >= MAP_OFFSET_Y + MAP_HEIGHT * TILE_SIZE)
+        return 1;
 
     tile_left = left / TILE_SIZE;
     tile_right = right / TILE_SIZE;
+
     tile_top = (top - MAP_OFFSET_Y) / TILE_SIZE;
     tile_bottom = (bottom - MAP_OFFSET_Y) / TILE_SIZE;
 
@@ -150,37 +169,102 @@ int game_checkCollision(Context *ctx, Character *character, int x, int y) {
         for (tile_x = tile_left; tile_x <= tile_right; tile_x++)
         {
             tile = ctx->map.tiles[tile_y][tile_x];
-            if (tile == 'W' || tile == 'B') return 1;
+
+            if (tile == 'W' || tile == 'B')
+                return 1;
         }
     }
 
     return 0;
 }
 
-void game_moveCharacter(Context *ctx, Character* character, int dx, int dy)
+/* Colisão do jogador. */
+int game_checkCollision(
+    Context *ctx,
+    Character *character,
+    int x,
+    int y
+)
 {
-    if (game_checkCollision(ctx, character, character->x + dx, character->y + dy)) {
-        return;
+    (void)character;
+
+    return game_checkCollisionBox(
+        ctx,
+        x,
+        y,
+        CHAR_WIDTH,
+        CHAR_HEIGHT,
+        PLAYER_HITBOX_X,
+        PLAYER_HITBOX_Y,
+        PLAYER_HITBOX_WIDTH,
+        PLAYER_HITBOX_HEIGHT
+    );
+}
+
+/* Colisão dos monstros. */
+int game_checkEnemyCollision(
+    Context *ctx,
+    Enemy *enemy,
+    int x,
+    int y
+)
+{
+    (void)enemy;
+
+    return game_checkCollisionBox(
+        ctx,
+        x,
+        y,
+        ENEMY_WIDTH,
+        ENEMY_HEIGHT,
+        ENEMY_HITBOX_X,
+        ENEMY_HITBOX_Y,
+        ENEMY_HITBOX_WIDTH,
+        ENEMY_HITBOX_HEIGHT
+    );
+}
+
+void game_moveCharacter(
+    Context *ctx,
+    Character *character,
+    int dx,
+    int dy
+)
+{
+    int moved = 0;
+
+    if (dx < 0)
+        character->direction = 1;
+    else if (dx > 0)
+        character->direction = 2;
+    else if (dy < 0)
+        character->direction = 3;
+    else if (dy > 0)
+        character->direction = 4;
+
+    if (dx != 0 &&
+        !game_checkCollision(
+            ctx,
+            character,
+            character->x + dx,
+            character->y))
+    {
+        character->x += dx;
+        moved = 1;
     }
 
-    character->x += dx;
-    character->y += dy;
-
-    if (dx < 0) {
-        character->direction = 1; // left
-        character->moving = 1;
-    } else if (dx > 0) {
-        character->direction = 2; // right
-        character->moving = 1;
-    } else if (dy < 0) {
-        character->direction = 3; // up
-        character->moving = 1;
-    } else if (dy > 0) {
-        character->direction = 4; // down
-        character->moving = 1;
-    } else {
-        character->moving = 0;
+    if (dy != 0 &&
+        !game_checkCollision(
+            ctx,
+            character,
+            character->x,
+            character->y + dy))
+    {
+        character->y += dy;
+        moved = 1;
     }
+
+    character->moving = moved;
 }
 
 
@@ -226,32 +310,31 @@ void game_actionCharacter(Context* ctx, Character* character, int action) {
     character->bomb_cooldown = BOMB_PLACEMENT_COOLDOWN_FRAMES;
 }
 
-void game_playerTick(Context *ctx) {
+void game_playerTick(Context *ctx)
+{
     Character *player = &ctx->player;
+
     uint32_t input = ctx->input;
 
-    if (player->bomb_cooldown > 0) player->bomb_cooldown--; 
+    int dx = 0;
+    int dy = 0;
 
-    if (input & (1u << 7)) {
-        game_moveCharacter(ctx, player, -2, 0);
-    }
-    else if (input & (1u << 5)) {
-        game_moveCharacter(ctx, player, 2, 0);
-    }
-    else if (input & (1u << 4)) {
-        game_moveCharacter(ctx, player, 0, -2);
-    }
-    else if (input & (1u << 6)) {
-        game_moveCharacter(ctx, player, 0, 2);
-    }
-    else {
-        player->moving = 0;
-    }
+    if (player->bomb_cooldown > 0)
+        player->bomb_cooldown--;
 
+    if (input & (1u << 7))
+        dx = -2;
+    else if (input & (1u << 5))
+        dx = 2;
+    else if (input & (1u << 4))
+        dy = -2;
+    else if (input & (1u << 6))
+        dy = 2;
 
-    if (input & (1u << 14)) {
+    game_moveCharacter(ctx, player, dx, dy);
+
+    if (input & (1u << 14))
         game_actionCharacter(ctx, player, 1);
-    }
 
     game_animateCharacter(player);
 }
@@ -300,5 +383,8 @@ void game_tick(Context *ctx)
         return;
 
     game_playerTick(ctx);
+
+    enemy_tick(ctx);
+
     game_placeableTick(ctx);
 }

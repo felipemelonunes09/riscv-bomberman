@@ -6,6 +6,12 @@
 
 void map_init(Map *map);
 
-unsigned map_getRender(const Map *map, RenderItem *output, unsigned capacity);
+unsigned map_getRender(
+    const Map *map,
+    RenderItem *output,
+    unsigned capacity,
+    int camera_x,
+    int camera_y
+);
 
 #endif

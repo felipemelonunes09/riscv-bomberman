@@ -6,8 +6,8 @@ static Context context;
 
 Context* context_create(void) {
 
-    context.player.x = 152;
-    context.player.y = 72;
+    context.player.x = TILE_SIZE;
+    context.player.y = MAP_OFFSET_Y + TILE_SIZE;
 
     context.player.asset = ASSET_PLAYER_IDLE;
 
@@ -21,6 +21,8 @@ Context* context_create(void) {
     context.explosions_count = 0;
     context.input = 0;
     context.state_timer = 0;
+    context.camera_x = 0;
+    context.camera_y = 0;
 
     map_init(&context.map);
 

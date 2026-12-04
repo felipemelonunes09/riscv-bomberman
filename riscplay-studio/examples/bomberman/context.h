@@ -64,6 +64,8 @@ typedef struct {
     GameState state;
     uint16_t input;
     unsigned state_timer;
+    int camera_x;
+    int camera_y;
     unsigned bombs_count;
     unsigned explosions_count;
     unsigned enemies_count;

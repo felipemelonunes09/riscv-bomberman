@@ -27,13 +27,39 @@ static int add_renderQueue(const RenderItem *item)
     return 1;
 }
 
-void game_renderPlayer(Character* player) {
-    
-    RenderItem player_render;
-    player_render.asset = &assets[player->asset];
-    player_render.x     = player->x;
-    player_render.y     = player->y;
+static void game_updateCamera(Context *ctx)
+{
+    int view_height = SCREEN_H - MAP_OFFSET_Y;
+    int max_camera_x = MAP_WIDTH * TILE_SIZE - SCREEN_W;
+    int max_camera_y = MAP_HEIGHT * TILE_SIZE - view_height;
+    int desired_x =
+        ctx->player.x + CHAR_WIDTH / 2 - SCREEN_W / 2;
+    int desired_y =
+        ctx->player.y - MAP_OFFSET_Y + CHAR_HEIGHT / 2 - view_height / 2;
 
+    if (desired_x < 0) desired_x = 0;
+    if (desired_x > max_camera_x) desired_x = max_camera_x;
+    if (desired_y < 0) desired_y = 0;
+    if (desired_y > max_camera_y) desired_y = max_camera_y;
+
+    ctx->camera_x = desired_x / TILE_SIZE * TILE_SIZE;
+    ctx->camera_y = desired_y / TILE_SIZE * TILE_SIZE;
+}
+
+void game_renderPlayer(Context *ctx)
+{
+    RenderItem player_render;
+    int screen_x = ctx->player.x - ctx->camera_x;
+    int screen_y = ctx->player.y - ctx->camera_y;
+
+    if (screen_x < 0 || screen_y < MAP_OFFSET_Y ||
+        screen_x + CHAR_WIDTH > SCREEN_W ||
+        screen_y + CHAR_HEIGHT > SCREEN_H)
+        return;
+
+    player_render.asset = &assets[ctx->player.asset];
+    player_render.x = screen_x;
+    player_render.y = screen_y;
     add_renderQueue(&player_render);
 }
 
@@ -47,22 +73,32 @@ void game_renderEnemies(Context *ctx)
         if (!ctx->enemies[i].active)
             continue;
 
-        enemy_render.asset = &enemy_assets[ASSET_ENEMY_PURPLE];
-        enemy_render.x = ctx->enemies[i].x;
-        enemy_render.y = ctx->enemies[i].y;
+        enemy_render.x = ctx->enemies[i].x - ctx->camera_x;
+        enemy_render.y = ctx->enemies[i].y - ctx->camera_y;
+        if (enemy_render.x < 0 || enemy_render.y < MAP_OFFSET_Y ||
+            enemy_render.x + ENEMY_WIDTH > SCREEN_W ||
+            enemy_render.y + ENEMY_HEIGHT > SCREEN_H)
+            continue;
 
+        enemy_render.asset = &enemy_assets[ASSET_ENEMY_PURPLE];
         add_renderQueue(&enemy_render);
     }
 }
 
-void game_renderMap(const Map *map)
+void game_renderMap(Context *ctx)
 {
     unsigned capacity;
 
     if (layer_index >= MAX_RENDER_ITEMS) return;
 
     capacity = MAX_RENDER_ITEMS - layer_index;
-    layer_index += map_getRender(map, &render_queue[layer_index], capacity);
+    layer_index += map_getRender(
+        &ctx->map,
+        &render_queue[layer_index],
+        capacity,
+        ctx->camera_x,
+        ctx->camera_y
+    );
 }
 
 void game_renderPlaceables(Context *ctx)
@@ -73,23 +109,51 @@ void game_renderPlaceables(Context *ctx)
     for (i = 0; i < ctx->bombs_count; i++)
     {
         render_item.asset  = &placeable_assets[ctx->bombs[i].asset];
-        render_item.x      = ctx->bombs[i].x;
-        render_item.y      = ctx->bombs[i].y;
+        render_item.x      = ctx->bombs[i].x - ctx->camera_x;
+        render_item.y      = ctx->bombs[i].y - ctx->camera_y;
+        if (render_item.x < 0 || render_item.y < MAP_OFFSET_Y ||
+            render_item.x + TILE_SIZE > SCREEN_W ||
+            render_item.y + TILE_SIZE > SCREEN_H)
+            continue;
+
         add_renderQueue(&render_item);
     }
 
     for (i = 0; i < ctx->explosions_count; i++)
     {
         unsigned capacity;
+        unsigned rendered;
+        unsigned visible = 0;
+        unsigned j;
 
         if (layer_index >= MAX_RENDER_ITEMS) return;
 
         capacity = MAX_RENDER_ITEMS - layer_index;
-        layer_index += explosion_getRender(
+        rendered = explosion_getRender(
             &ctx->explosions[i],
             &render_queue[layer_index],
             capacity
         );
+
+        for (j = 0; j < rendered; j++)
+        {
+            RenderItem item = render_queue[layer_index + j];
+
+            item.x -= ctx->camera_x;
+            item.y -= ctx->camera_y;
+            if (item.x + TILE_SIZE <= 0 ||
+                item.y + TILE_SIZE <= MAP_OFFSET_Y ||
+                item.x >= SCREEN_W ||
+                item.y >= SCREEN_H)
+                continue;
+
+            if (item.x < 0) item.x = 0;
+            if (item.y < MAP_OFFSET_Y) item.y = MAP_OFFSET_Y;
+            render_queue[layer_index + visible] = item;
+            visible++;
+        }
+
+        layer_index += visible;
     }
 }
 
@@ -113,10 +177,10 @@ const RenderItem* game_getRender(Context *ctx, unsigned *count)
         return render_queue;
     }
 
-    game_renderMap(&ctx->map);
+    game_updateCamera(ctx);
+    game_renderMap(ctx);
     game_renderPlaceables(ctx);
-    // change this to game_renderCharacter(ctx->player)
-    game_renderPlayer(&ctx->player);
+    game_renderPlayer(ctx);
     game_renderEnemies(ctx);
 
     *count = layer_index;
@@ -150,10 +214,11 @@ static int game_checkCollisionBox(
 
     char tile;
 
-    if (x < 0 || x > SCREEN_W - entity_width)
+    if (x < 0 || x > MAP_WIDTH * TILE_SIZE - entity_width)
         return 1;
 
-    if (y < 0 || y > SCREEN_H - entity_height)
+    if (y < MAP_OFFSET_Y ||
+        y > MAP_OFFSET_Y + MAP_HEIGHT * TILE_SIZE - entity_height)
         return 1;
 
     left = x + hitbox_x;

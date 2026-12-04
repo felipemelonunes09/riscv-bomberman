@@ -271,10 +271,18 @@ void bomberman_audio_tick_ms(uint32_t elapsed_ms) {
 }
 
 void bomberman_audio_stage_start(void) {
+    if (!riscplay_audio_is_playing())
+        riscplay_audio_play_song(&bomberman_song);
+
     audio_playCue(stage_start_cue, ARRAY_LEN(stage_start_cue));
 }
 
 void bomberman_audio_game_over(void) {
+    audio_clearCue();
+    explosion_sfx_remaining_ms = 0;
+    pending_death_cue = 0;
+    pending_death_cue_count = 0;
+    riscplay_audio_stop();
     audio_playCue(game_over_cue, ARRAY_LEN(game_over_cue));
 }
 

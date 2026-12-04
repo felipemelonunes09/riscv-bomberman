@@ -7,6 +7,7 @@
 
 void bomb_init(Bomb* bomb)
 {
+    bomb->owner = PLAYER_BOMB_OWNER;
     bomb->asset = ASSET_PLACEABLE_BOMB_1;
     bomb->timer = 0;
     bomb->countdown = 0;
@@ -55,6 +56,7 @@ void bomb_tick(Context* ctx, Bomb* bomb)
 
             ctx->bombs[index].x = last_bomb->x;
             ctx->bombs[index].y = last_bomb->y;
+            ctx->bombs[index].owner = last_bomb->owner;
             ctx->bombs[index].timer = last_bomb->timer;
             ctx->bombs[index].countdown = last_bomb->countdown;
             ctx->bombs[index].asset = last_bomb->asset;

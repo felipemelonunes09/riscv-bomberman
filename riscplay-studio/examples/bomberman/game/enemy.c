@@ -1,5 +1,7 @@
 #include "enemy.h"
+#include "bomb.h"
 #include "game.h"
+#include "../bomberman_audio.h"
 #include "../definition.h"
 
 #include <stdint.h>
@@ -223,6 +225,11 @@ void enemy_init(Context *ctx)
         enemy->direction = (EnemyDirection)(enemy_random(ctx) % 4u);
         enemy->frame = 0;
         enemy->move_timer = 0;
+        enemy->bomb_cooldown = enemy_random(ctx) %
+            ENEMY_BOMB_COOLDOWN_FRAMES;
+        enemy->escaping = 0;
+        enemy->escape_target_x = enemy->x;
+        enemy->escape_target_y = enemy->y;
         enemy->protected_explosion_id = 0;
         enemy->active = 1;
         enemy_seedMovementRandom(ctx, enemy, enemy_index);
@@ -319,27 +326,6 @@ static int enemy_isHorizontal(EnemyDirection direction)
     return direction == ENEMY_LEFT || direction == ENEMY_RIGHT;
 }
 
-static int enemy_canMoveOneTile(
-    Context *ctx,
-    Enemy *enemy,
-    EnemyDirection direction
-)
-{
-    int dx;
-    int dy;
-
-    enemy_getMovement(ctx, direction, &dx, &dy);
-    dx = (dx < 0) ? -TILE_SIZE : (dx > 0) ? TILE_SIZE : 0;
-    dy = (dy < 0) ? -TILE_SIZE : (dy > 0) ? TILE_SIZE : 0;
-
-    return !game_checkEnemyCollision(
-        ctx,
-        enemy,
-        enemy->x + dx,
-        enemy->y + dy
-    );
-}
-
 static int enemy_tileIsBlocked(
     const Context *ctx,
     int tile_x,
@@ -367,6 +353,151 @@ static int enemy_tileIsBlocked(
     }
 
     return 0;
+}
+
+static int enemy_blastReachesTile(
+    const Context *ctx,
+    int center_x,
+    int center_y,
+    int tile_x,
+    int tile_y
+)
+{
+    int distance;
+    int step_x = 0;
+    int step_y = 0;
+    int i;
+
+    if (tile_x < 0 || tile_x >= MAP_WIDTH ||
+        tile_y < 0 || tile_y >= MAP_HEIGHT)
+        return 0;
+
+    if (center_x == tile_x && center_y == tile_y)
+        return 1;
+
+    if (center_y == tile_y)
+    {
+        distance = tile_x - center_x;
+        step_x = distance < 0 ? -1 : 1;
+    }
+    else if (center_x == tile_x)
+    {
+        distance = tile_y - center_y;
+        step_y = distance < 0 ? -1 : 1;
+    }
+    else
+    {
+        return 0;
+    }
+
+    if (distance < 0)
+        distance = -distance;
+    if ((unsigned)distance > BOMB_BLAST_RADIUS_TILES)
+        return 0;
+
+    for (i = 1; i <= distance; i++)
+    {
+        char tile = ctx->map.tiles[
+            center_y + i * step_y
+        ][
+            center_x + i * step_x
+        ];
+
+        if (tile == 'W' || tile == 'S' || tile == 'B')
+            return 0;
+    }
+
+    return 1;
+}
+
+static int enemy_explosionContainsTile(
+    const Explosion *explosion,
+    int tile_x,
+    int tile_y
+)
+{
+    int center_x = explosion->x / TILE_SIZE;
+    int center_y = (explosion->y - MAP_OFFSET_Y) / TILE_SIZE;
+
+    if (tile_y == center_y)
+    {
+        if ((tile_x <= center_x &&
+                center_x - tile_x <= (int)explosion->left) ||
+            (tile_x >= center_x &&
+                tile_x - center_x <= (int)explosion->right))
+            return 1;
+    }
+
+    if (tile_x == center_x)
+    {
+        if ((tile_y <= center_y &&
+                center_y - tile_y <= (int)explosion->up) ||
+            (tile_y >= center_y &&
+                tile_y - center_y <= (int)explosion->down))
+            return 1;
+    }
+
+    return 0;
+}
+
+static int enemy_tileIsDangerous(
+    const Context *ctx,
+    int tile_x,
+    int tile_y
+)
+{
+    unsigned i;
+
+    for (i = 0; i < ctx->bombs_count; i++)
+    {
+        const Bomb *bomb = &ctx->bombs[i];
+        int bomb_x = bomb->x / TILE_SIZE;
+        int bomb_y = (bomb->y - MAP_OFFSET_Y) / TILE_SIZE;
+
+        if (enemy_blastReachesTile(
+                ctx, bomb_x, bomb_y, tile_x, tile_y))
+            return 1;
+    }
+
+    for (i = 0; i < ctx->explosions_count; i++)
+    {
+        if (enemy_explosionContainsTile(
+                &ctx->explosions[i], tile_x, tile_y))
+            return 1;
+    }
+
+    return 0;
+}
+
+static int enemy_canMoveOneTile(
+    Context *ctx,
+    Enemy *enemy,
+    EnemyDirection direction
+)
+{
+    int dx;
+    int dy;
+    int target_x;
+    int target_y;
+
+    enemy_getMovement(ctx, direction, &dx, &dy);
+    dx = (dx < 0) ? -TILE_SIZE : (dx > 0) ? TILE_SIZE : 0;
+    dy = (dy < 0) ? -TILE_SIZE : (dy > 0) ? TILE_SIZE : 0;
+    target_x = enemy->x + dx;
+    target_y = enemy->y + dy;
+
+    if (enemy_tileIsDangerous(
+            ctx,
+            target_x / TILE_SIZE,
+            (target_y - MAP_OFFSET_Y) / TILE_SIZE))
+        return 0;
+
+    return !game_checkEnemyCollision(
+        ctx,
+        enemy,
+        target_x,
+        target_y
+    );
 }
 
 static int enemy_lineIsClear(
@@ -476,7 +607,7 @@ static int enemy_getNearbyChaseDirection(
 
     if (distance_x < 0) distance_x = -distance_x;
     if (distance_y < 0) distance_y = -distance_y;
-    if ((unsigned)(distance_x + distance_y) > ONIL_CHASE_RANGE_TILES)
+    if ((unsigned)(distance_x + distance_y) > ENEMY_CHASE_RANGE_TILES)
         return 0;
 
     for (i = 0; i < option_count; i++)
@@ -520,6 +651,216 @@ static int enemy_getNearbyChaseDirection(
     return 1;
 }
 
+static int enemy_getEscapeDirection(
+    Context *ctx,
+    Enemy *enemy,
+    EnemyDirection *direction,
+    int *target_x,
+    int *target_y
+)
+{
+    static const int tile_dx[4] = {0, 0, -1, 1};
+    static const int tile_dy[4] = {-1, 1, 0, 0};
+    unsigned option_count = 0;
+    unsigned i;
+    int start_x = enemy->x / TILE_SIZE;
+    int start_y = (enemy->y - MAP_OFFSET_Y) / TILE_SIZE;
+
+    for (i = 0; i < 4; i++)
+    {
+        unsigned distance;
+        unsigned j;
+
+        for (distance = 1; distance <= ENEMY_ESCAPE_DISTANCE_TILES;
+            distance++)
+        {
+            int tile_x = start_x + (int)distance * tile_dx[i];
+            int tile_y = start_y + (int)distance * tile_dy[i];
+
+            if (enemy_tileIsBlocked(ctx, tile_x, tile_y) ||
+                enemy_tileIsDangerous(ctx, tile_x, tile_y))
+                break;
+        }
+
+        if (distance > ENEMY_ESCAPE_DISTANCE_TILES)
+        {
+            option_count++;
+            if (enemy_movementRandom(ctx, enemy) % option_count == 0)
+            {
+                *direction = (EnemyDirection)i;
+                *target_x = enemy->x + tile_dx[i] *
+                    (int)ENEMY_ESCAPE_DISTANCE_TILES * TILE_SIZE;
+                *target_y = enemy->y + tile_dy[i] *
+                    (int)ENEMY_ESCAPE_DISTANCE_TILES * TILE_SIZE;
+            }
+        }
+
+        if (enemy_tileIsBlocked(
+                ctx, start_x + tile_dx[i], start_y + tile_dy[i]) ||
+            enemy_tileIsDangerous(
+                ctx, start_x + tile_dx[i], start_y + tile_dy[i]))
+            continue;
+
+        for (j = 0; j < 4; j++)
+        {
+            int target_tile_x;
+            int target_tile_y;
+
+            if (enemy_isHorizontal((EnemyDirection)i) ==
+                enemy_isHorizontal((EnemyDirection)j))
+                continue;
+
+            target_tile_x = start_x + tile_dx[i] + tile_dx[j];
+            target_tile_y = start_y + tile_dy[i] + tile_dy[j];
+            if (enemy_tileIsBlocked(
+                    ctx, target_tile_x, target_tile_y) ||
+                enemy_tileIsDangerous(
+                    ctx, target_tile_x, target_tile_y))
+                continue;
+
+            option_count++;
+            if (enemy_movementRandom(ctx, enemy) % option_count == 0)
+            {
+                *direction = (EnemyDirection)i;
+                *target_x = target_tile_x * TILE_SIZE;
+                *target_y = MAP_OFFSET_Y + target_tile_y * TILE_SIZE;
+            }
+        }
+    }
+
+    return option_count > 0;
+}
+
+static int enemy_bombHasTarget(
+    const Context *ctx,
+    int bomb_x,
+    int bomb_y
+)
+{
+    static const int tile_dx[4] = {0, 0, -1, 1};
+    static const int tile_dy[4] = {-1, 1, 0, 0};
+    int player_x;
+    int player_y;
+    unsigned direction;
+
+    enemy_getPlayerTile(ctx, &player_x, &player_y);
+    if (enemy_blastReachesTile(
+            ctx, bomb_x, bomb_y, player_x, player_y))
+        return 1;
+
+    for (direction = 0; direction < 4; direction++)
+    {
+        unsigned distance;
+
+        for (distance = 1; distance <= BOMB_BLAST_RADIUS_TILES;
+            distance++)
+        {
+            int tile_x = bomb_x + (int)distance * tile_dx[direction];
+            int tile_y = bomb_y + (int)distance * tile_dy[direction];
+            char tile = ctx->map.tiles[tile_y][tile_x];
+
+            if (tile == 'W' || tile == 'S')
+                break;
+            if (tile == 'B')
+                return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int enemy_bombWouldHitAnotherEnemy(
+    const Context *ctx,
+    const Enemy *enemy,
+    int bomb_x,
+    int bomb_y
+)
+{
+    unsigned i;
+
+    for (i = 0; i < ctx->enemies_count; i++)
+    {
+        const Enemy *other = &ctx->enemies[i];
+        int tile_x;
+        int tile_y;
+
+        if (!other->active || other == enemy)
+            continue;
+
+        tile_x = (other->x + ENEMY_HITBOX_X +
+            ENEMY_HITBOX_WIDTH / 2) / TILE_SIZE;
+        tile_y = (
+            other->y + ENEMY_HITBOX_Y + ENEMY_HITBOX_HEIGHT / 2 -
+            MAP_OFFSET_Y
+        ) / TILE_SIZE;
+        if (enemy_blastReachesTile(
+                ctx, bomb_x, bomb_y, tile_x, tile_y))
+            return 1;
+    }
+
+    return 0;
+}
+
+static int enemy_tryPlaceBomb(
+    Context *ctx,
+    Enemy *enemy,
+    unsigned enemy_index
+)
+{
+    EnemyDirection escape_direction;
+    int escape_target_x;
+    int escape_target_y;
+    int bomb_x = enemy->x / TILE_SIZE;
+    int bomb_y = (enemy->y - MAP_OFFSET_Y) / TILE_SIZE;
+    unsigned active_enemy_bombs = 0;
+    unsigned owned_bombs = 0;
+    unsigned i;
+
+    if (enemy->bomb_cooldown != 0 ||
+        ctx->bombs_count >= MAX_BOMB_COUNT ||
+        enemy_tileIsDangerous(ctx, bomb_x, bomb_y))
+        return 0;
+
+    if (!enemy_bombHasTarget(ctx, bomb_x, bomb_y) ||
+        enemy_bombWouldHitAnotherEnemy(
+            ctx, enemy, bomb_x, bomb_y))
+        return 0;
+
+    for (i = 0; i < ctx->bombs_count; i++)
+    {
+        if (ctx->bombs[i].owner != PLAYER_BOMB_OWNER)
+            active_enemy_bombs++;
+        if (ctx->bombs[i].owner == (int)enemy_index)
+            owned_bombs++;
+    }
+    if (active_enemy_bombs >= MAX_ACTIVE_ENEMY_BOMB_COUNT ||
+        owned_bombs >= MAX_ENEMY_BOMB_COUNT)
+        return 0;
+
+    if (!enemy_getEscapeDirection(
+            ctx,
+            enemy,
+            &escape_direction,
+            &escape_target_x,
+            &escape_target_y))
+        return 0;
+
+    bomb_init(&ctx->bombs[ctx->bombs_count]);
+    ctx->bombs[ctx->bombs_count].x = bomb_x * TILE_SIZE;
+    ctx->bombs[ctx->bombs_count].y =
+        MAP_OFFSET_Y + bomb_y * TILE_SIZE;
+    ctx->bombs[ctx->bombs_count].owner = (int)enemy_index;
+    ctx->bombs_count++;
+
+    enemy->direction = escape_direction;
+    enemy->escape_target_x = escape_target_x;
+    enemy->escape_target_y = escape_target_y;
+    enemy->escaping = 1;
+    enemy->bomb_cooldown = ENEMY_BOMB_COOLDOWN_FRAMES;
+    bomberman_audio_place_bomb();
+    return 1;
+}
+
 /* Escolhe aleatoriamente uma saída livre, invertendo apenas em becos sem saída. */
 static void enemy_changeDirection(Context *ctx, Enemy *enemy)
 {
@@ -540,7 +881,6 @@ static void enemy_changeDirection(Context *ctx, Enemy *enemy)
     if (option_count == 0)
         return;
 
-    if (ctx->stage >= 2u)
     {
         EnemyDirection chase_direction;
         int has_chase = enemy_getAlignedChaseDirection(
@@ -719,6 +1059,10 @@ int enemy_spawnFromDoor(Context *ctx, int door_x, int door_y)
 enemy_spawned:
         enemy->move_timer = 1;
         enemy->frame = 0;
+        enemy->bomb_cooldown = ENEMY_BOMB_COOLDOWN_FRAMES;
+        enemy->escaping = 0;
+        enemy->escape_target_x = enemy->x;
+        enemy->escape_target_y = enemy->y;
         enemy->protected_explosion_id = 0;
         enemy->active = 1;
         enemy_seedMovementRandom(ctx, enemy, enemy_index);
@@ -779,23 +1123,65 @@ void enemy_tick(Context *ctx)
     for (i = 0; i < ctx->enemies_count; i++)
     {
         Enemy *enemy = &ctx->enemies[i];
+        int at_tile;
+        int can_move = 1;
 
         if (!enemy->active)
             continue;
 
-        if (enemy_isAtTile(enemy))
+        if (enemy->bomb_cooldown > 0)
+            enemy->bomb_cooldown--;
+
+        at_tile = enemy_isAtTile(enemy);
+        if (at_tile)
         {
-            if (enemy->move_timer == 0 ||
-                !enemy_canMoveOneTile(ctx, enemy, enemy->direction))
-                enemy_changeDirection(ctx, enemy);
-            else
-                enemy->move_timer--;
+            if (enemy->escaping &&
+                enemy->x == enemy->escape_target_x &&
+                enemy->y == enemy->escape_target_y)
+                enemy->escaping = 0;
+
+            if (enemy->escaping && enemy->x == enemy->escape_target_x)
+            {
+                enemy->direction = enemy->escape_target_y < enemy->y
+                    ? ENEMY_UP
+                    : ENEMY_DOWN;
+            }
+            else if (enemy->escaping &&
+                enemy->y == enemy->escape_target_y)
+            {
+                enemy->direction = enemy->escape_target_x < enemy->x
+                    ? ENEMY_LEFT
+                    : ENEMY_RIGHT;
+            }
+
+            if (!enemy->escaping)
+            {
+                if (enemy->move_timer == 0 ||
+                    !enemy_canMoveOneTile(
+                        ctx, enemy, enemy->direction))
+                    enemy_changeDirection(ctx, enemy);
+                else
+                    enemy->move_timer--;
+
+                enemy_tryPlaceBomb(ctx, enemy, i);
+                if (!enemy->escaping &&
+                    !enemy_canMoveOneTile(
+                        ctx, enemy, enemy->direction))
+                    can_move = 0;
+            }
         }
 
-        if (!enemy_tryMove(ctx, enemy, enemy->direction))
+        if (can_move && enemy_tryMove(ctx, enemy, enemy->direction))
         {
-            if (enemy_isAtTile(enemy))
+            enemy->frame++;
+        }
+        else if (can_move)
+        {
+            if (at_tile)
+            {
+                enemy->escaping = 0;
                 enemy_changeDirection(ctx, enemy);
+            }
         }
 
         /* Verifica contato com o jogador. */

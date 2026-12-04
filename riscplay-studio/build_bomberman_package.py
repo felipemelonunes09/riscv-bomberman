@@ -45,8 +45,11 @@ EXPLOSION_FILES = (
     "explosion_6.png",
     "explosion_7.png",
 )
-ENEMY_FILES = (
-    "purple_1.png",
+ENEMY_ASSET_FOLDERS = (
+    "left",
+    "right",
+    "down",
+    "up",
 )
 UI_FADE_LEVELS = 16
 UI_FADE_TILE_SIZE = 120
@@ -239,22 +242,6 @@ def build_press_start() -> bytes:
     )
 
 
-def build_stage_2_enemy() -> bytes:
-    enemy_path = ASSET_ROOT / "enemies" / ENEMY_FILES[0]
-    if not enemy_path.exists():
-        enemy_path = (
-            ASSET_ROOT
-            / "bomberman_sprites_individuais"
-            / "enemies"
-            / ENEMY_FILES[0]
-        )
-
-    image = Image.open(enemy_path).convert("RGBA")
-    image = image.resize((16, 24), Image.Resampling.NEAREST)
-    image = tint_image(image, (65, 24, 12), (255, 166, 52))
-    return encode_png(image)
-
-
 def build_stage_2_tile(
     filename: str,
     dark_color: tuple[int, int, int],
@@ -331,22 +318,15 @@ def main() -> None:
             "data": png_path.read_bytes(),
         })
 
-    for filename in ENEMY_FILES:
-            png_path = ASSET_ROOT / "enemies" / filename
-            if not png_path.exists():
-                png_path = (
-                    ASSET_ROOT
-                    / "bomberman_sprites_individuais"
-                    / "enemies"
-                    / filename
-                )
-            enemy_image = Image.open(png_path).convert("RGBA")
-            enemy_image = enemy_image.resize((16, 24), Image.Resampling.NEAREST)
-            enemy_buffer = io.BytesIO()
-            enemy_image.save(enemy_buffer, format="PNG")
+    for direction in ENEMY_ASSET_FOLDERS:
+        files = sorted(
+            (ASSET_ROOT / "enemies" / "walk" / direction).glob("*.png"),
+            key=lambda path: int(path.stem),
+        )
+        for png_path in files:
             specs.append({
-                "name": filename,
-                "data": enemy_buffer.getvalue(),
+                "name": f"enemy_walk_{direction}_{int(png_path.stem) - 1}.png",
+                "data": png_path.read_bytes(),
             })
 
     specs.append({
@@ -376,10 +356,6 @@ def main() -> None:
             "name": filename,
             "data": build_stage_2_tile(source, dark_color, light_color),
         })
-    specs.append({
-        "name": "enemy_onil.png",
-        "data": build_stage_2_enemy(),
-    })
     specs.append({
         "name": "ui_logo.png",
         "data": build_logo(),

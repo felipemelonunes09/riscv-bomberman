@@ -26,9 +26,13 @@ typedef enum {
 typedef struct {
     int x;
     int y;
+    int escape_target_x;
+    int escape_target_y;
     EnemyDirection direction;
     unsigned frame;
     unsigned move_timer;
+    unsigned bomb_cooldown;
+    unsigned escaping;
     unsigned active;
     unsigned protected_explosion_id;
     uint32_t random_state;
@@ -37,6 +41,7 @@ typedef struct {
 typedef struct {
     int x;
     int y;
+    int owner;
     unsigned timer;
     int countdown;
     PlaceableAsset asset;

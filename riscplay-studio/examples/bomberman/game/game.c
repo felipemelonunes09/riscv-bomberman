@@ -142,18 +142,32 @@ void game_renderEnemies(Context *ctx)
 
     for (i = 0; i < ctx->enemies_count; i++)
     {
-        if (!ctx->enemies[i].active)
+        Enemy *enemy = &ctx->enemies[i];
+        EnemyAsset asset;
+        unsigned animation;
+
+        if (!enemy->active)
             continue;
 
-        enemy_render.x = ctx->enemies[i].x - ctx->camera_x;
-        enemy_render.y = ctx->enemies[i].y - ctx->camera_y;
+        enemy_render.x = enemy->x - ctx->camera_x;
+        enemy_render.y = enemy->y - ctx->camera_y -
+            (int)(ENEMY_HEIGHT - TILE_SIZE);
         if (enemy_render.x < 0 || enemy_render.y < MAP_OFFSET_Y ||
             enemy_render.x + ENEMY_WIDTH > SCREEN_W ||
             enemy_render.y + ENEMY_HEIGHT > SCREEN_H)
             continue;
 
-        enemy_render.asset = &enemy_assets[
-            ctx->stage >= 2u ? ASSET_ENEMY_ONIL : ASSET_ENEMY_PURPLE];
+        animation = (enemy->frame / 8u) % 3u;
+        if (enemy->direction == ENEMY_LEFT)
+            asset = ASSET_ENEMY_WALK_LEFT_0 + animation;
+        else if (enemy->direction == ENEMY_RIGHT)
+            asset = ASSET_ENEMY_WALK_RIGHT_0 + animation;
+        else if (enemy->direction == ENEMY_UP)
+            asset = ASSET_ENEMY_WALK_UP_0 + animation;
+        else
+            asset = ASSET_ENEMY_WALK_DOWN_0 + animation;
+
+        enemy_render.asset = &enemy_assets[asset];
         add_renderQueue(&enemy_render);
     }
 }
@@ -448,7 +462,7 @@ int game_checkEnemyCollision(
         ENEMY_HITBOX_Y,
         ENEMY_HITBOX_WIDTH,
         ENEMY_HITBOX_HEIGHT,
-        0,
+        1,
         x,
         y
     );
@@ -530,6 +544,7 @@ void game_actionCharacter(Context* ctx, Character* character, int action) {
     int tile_y;
     int bomb_x;
     int bomb_y;
+    unsigned player_bombs_count = 0;
     unsigned i;
 
     if (character->bomb_cooldown > 0) return ;
@@ -557,14 +572,20 @@ void game_actionCharacter(Context* ctx, Character* character, int action) {
         bomb_y = MAP_OFFSET_Y + tile_y * TILE_SIZE;
         for (i = 0; i < ctx->bombs_count; i++)
         {
+            if (ctx->bombs[i].owner == PLAYER_BOMB_OWNER)
+                player_bombs_count++;
             if (ctx->bombs[i].x == bomb_x &&
                 ctx->bombs[i].y == bomb_y)
                 return;
         }
 
+        if (player_bombs_count >= MAX_PLAYER_BOMB_COUNT)
+            return;
+
         bomb_init(&ctx->bombs[ctx->bombs_count]);
         ctx->bombs[ctx->bombs_count].x = bomb_x;
         ctx->bombs[ctx->bombs_count].y = bomb_y;
+        ctx->bombs[ctx->bombs_count].owner = PLAYER_BOMB_OWNER;
         ctx->bombs_count++;
         character->bomb_cooldown = BOMB_PLACEMENT_COOLDOWN_FRAMES;
         bomberman_audio_place_bomb();

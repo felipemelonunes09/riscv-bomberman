@@ -38,7 +38,8 @@ static int enemy_boxesOverlap(
 static int enemy_positionIsOccupied(
     const Context *ctx,
     int x,
-    int y
+    int y,
+    int avoid_player_proximity
 )
 {
     int player_dx = x - ctx->player.x;
@@ -55,7 +56,9 @@ static int enemy_positionIsOccupied(
         player_dx = -player_dx;
     if (player_dy < 0)
         player_dy = -player_dy;
-    if (player_dx < 3 * TILE_SIZE && player_dy < 3 * TILE_SIZE)
+    if (avoid_player_proximity &&
+        player_dx < 3 * TILE_SIZE &&
+        player_dy < 3 * TILE_SIZE)
         return 1;
 
     if (enemy_boxesOverlap(
@@ -137,7 +140,7 @@ void enemy_init(Context *ctx)
                 (int)(cell / MAP_WIDTH) * TILE_SIZE;
 
             if (game_checkEnemyCollision(ctx, enemy, x, y) ||
-                enemy_positionIsOccupied(ctx, x, y))
+                enemy_positionIsOccupied(ctx, x, y, 1))
                 continue;
 
             enemy->x = x;
@@ -146,6 +149,7 @@ void enemy_init(Context *ctx)
                 (EnemyDirection)(enemy_random() % 4u);
             enemy->frame = 0;
             enemy->move_timer = 0;
+            enemy->protected_explosion_id = 0;
             enemy->active = 1;
             placed++;
             break;
@@ -253,33 +257,157 @@ static int enemy_canMoveOneTile(
     );
 }
 
+static int enemy_hasAvailableTurn(Context *ctx, Enemy *enemy)
+{
+    EnemyDirection reverse =
+        enemy_oppositeDirection(enemy->direction);
+    unsigned direction;
+
+    for (direction = 0; direction < 4; direction++)
+    {
+        EnemyDirection candidate = (EnemyDirection)direction;
+
+        if (candidate != enemy->direction &&
+            candidate != reverse &&
+            enemy_canMoveOneTile(ctx, enemy, candidate))
+            return 1;
+    }
+
+    return 0;
+}
+
 /* Escolhe um corredor livre, evitando voltar quando há outra saída. */
 static void enemy_changeDirection(Context *ctx, Enemy *enemy)
 {
-    unsigned start = enemy_random() % 4u;
     EnemyDirection reverse =
         enemy_oppositeDirection(enemy->direction);
+    EnemyDirection alternatives[3];
+    unsigned alternative_count = 0;
+    int forward_available =
+        enemy_canMoveOneTile(ctx, enemy, enemy->direction);
     unsigned i;
 
     for (i = 0; i < 4; i++)
     {
-        EnemyDirection direction =
-            (EnemyDirection)((start + i) % 4u);
+        EnemyDirection direction = (EnemyDirection)i;
 
         if (direction != reverse &&
+            direction != enemy->direction &&
             enemy_canMoveOneTile(ctx, enemy, direction))
         {
-            enemy->direction = direction;
-            enemy->move_timer = ENEMY_TURN_MIN +
-                enemy_random() %
-                (ENEMY_TURN_MAX - ENEMY_TURN_MIN + 1u);
-            return;
+            alternatives[alternative_count++] = direction;
         }
     }
 
-    if (enemy_canMoveOneTile(ctx, enemy, reverse))
+    if (forward_available &&
+        (alternative_count == 0 || enemy_random() % 3u != 0))
+    {
+        enemy->move_timer = ENEMY_TURN_MIN +
+            enemy_random() %
+            (ENEMY_TURN_MAX - ENEMY_TURN_MIN + 1u);
+        return;
+    }
+
+    if (alternative_count > 0)
+    {
+        enemy->direction =
+            alternatives[enemy_random() % alternative_count];
+    }
+    else if (!forward_available &&
+        enemy_canMoveOneTile(ctx, enemy, reverse))
+    {
         enemy->direction = reverse;
-    enemy->move_timer = 1;
+    }
+
+    enemy->move_timer = ENEMY_TURN_MIN +
+        enemy_random() %
+        (ENEMY_TURN_MAX - ENEMY_TURN_MIN + 1u);
+}
+
+int enemy_spawnFromDoor(Context *ctx, int door_x, int door_y)
+{
+    unsigned enemy_index;
+    unsigned start_direction = enemy_random() % 4u;
+    unsigned radius;
+
+    for (enemy_index = 0; enemy_index < MAX_ENEMY_COUNT; enemy_index++)
+    {
+        Enemy *enemy = &ctx->enemies[enemy_index];
+        int spawn_x;
+        int spawn_y;
+
+        if (enemy->active)
+            continue;
+
+        enemy->direction = (EnemyDirection)(enemy_random() % 4u);
+
+        for (radius = 0; radius <= 2; radius++)
+        {
+            unsigned direction_index;
+
+            if (radius == 0)
+            {
+                spawn_x = door_x * TILE_SIZE;
+                spawn_y = MAP_OFFSET_Y + door_y * TILE_SIZE;
+                if (!game_checkEnemyCollision(
+                        ctx,
+                        enemy,
+                        spawn_x,
+                        spawn_y) &&
+                    !enemy_positionIsOccupied(ctx, spawn_x, spawn_y, 0))
+                {
+                    enemy->x = spawn_x;
+                    enemy->y = spawn_y;
+                    goto enemy_spawned;
+                }
+                continue;
+            }
+
+            for (direction_index = 0; direction_index < 4; direction_index++)
+            {
+                EnemyDirection direction = (EnemyDirection)(
+                    (start_direction + direction_index) % 4u);
+                int tile_x = door_x;
+                int tile_y = door_y;
+
+                switch (direction)
+                {
+                    case ENEMY_UP: tile_y -= (int)radius; break;
+                    case ENEMY_DOWN: tile_y += (int)radius; break;
+                    case ENEMY_LEFT: tile_x -= (int)radius; break;
+                    case ENEMY_RIGHT: tile_x += (int)radius; break;
+                }
+
+                spawn_x = tile_x * TILE_SIZE;
+                spawn_y = MAP_OFFSET_Y + tile_y * TILE_SIZE;
+                if (game_checkEnemyCollision(
+                        ctx,
+                        enemy,
+                        spawn_x,
+                        spawn_y) ||
+                        enemy_positionIsOccupied(ctx, spawn_x, spawn_y, 0))
+                    continue;
+
+                enemy->x = spawn_x;
+                enemy->y = spawn_y;
+                enemy->direction = direction;
+                goto enemy_spawned;
+            }
+        }
+
+        continue;
+
+enemy_spawned:
+        enemy->move_timer = 1;
+        enemy->frame = 0;
+        enemy->protected_explosion_id = 0;
+        enemy->active = 1;
+        if (enemy_index >= ctx->enemies_count)
+            ctx->enemies_count = enemy_index + 1u;
+        return (int)enemy_index;
+    }
+
+    return -1;
 }
 
 /* Verifica se o jogador e o monstro estão se tocando. */
@@ -338,6 +466,7 @@ void enemy_tick(Context *ctx)
         if (enemy_isAtTile(enemy))
         {
             if (enemy->move_timer == 0 ||
+                enemy_hasAvailableTurn(ctx, enemy) ||
                 !enemy_canMoveOneTile(ctx, enemy, enemy->direction))
                 enemy_changeDirection(ctx, enemy);
             else

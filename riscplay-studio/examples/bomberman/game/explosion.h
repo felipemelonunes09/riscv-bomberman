@@ -5,7 +5,7 @@
 
 void explosion_init(Context *ctx, Explosion *explosion, const Bomb *bomb);
 int explosion_tick(Explosion* explosion);
-void explosion_applyDamage(Context *ctx, const Explosion *explosion);
+void explosion_applyDamage(Context *ctx, Explosion *explosion);
 unsigned explosion_getRender(const Explosion* explosion, RenderItem *output, unsigned capacity);
 
 #endif

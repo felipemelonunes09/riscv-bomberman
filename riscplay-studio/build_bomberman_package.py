@@ -83,6 +83,54 @@ def build_stage_title() -> bytes:
     image.save(buffer, format="PNG")
     return buffer.getvalue()
 
+def build_win_title() -> bytes:
+    glyphs = {
+        "W": ("10001", "10001", "10001", "10101", "10101", "10101", "01010"),
+        "I": ("11111", "00100", "00100", "00100", "00100", "00100", "11111"),
+        "N": ("10001", "11001", "11001", "10101", "10011", "10011", "10001"),
+    }
+    image = Image.new("RGBA", (96, 24), (0, 0, 0, 0))
+    scale = 2
+    text = "WIN"
+    x_start = (image.width - (len(text) * 5 + (len(text) - 1)) * scale) // 2
+    y_start = (image.height - 7 * scale) // 2
+
+    for char_index, char in enumerate(text):
+        for row, pattern in enumerate(glyphs[char]):
+            for column, pixel in enumerate(pattern):
+                if pixel != "1":
+                    continue
+                x = x_start + char_index * 6 * scale + column * scale
+                y = y_start + row * scale
+                for dy in range(scale):
+                    for dx in range(scale):
+                        image.putpixel((x + dx, y + dy), (255, 255, 255, 255))
+
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+def build_exit_door() -> bytes:
+    image = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    pixels = image.load()
+
+    for y in range(3, 15):
+        for x in range(3, 13):
+            if x in (3, 12) or y == 3:
+                pixels[x, y] = (96, 54, 24, 255)
+            elif x == 4 or x == 11:
+                pixels[x, y] = (232, 174, 76, 255)
+            else:
+                pixels[x, y] = (148, 88, 38, 255)
+    for y in range(6, 14):
+        for x in range(5, 11):
+            pixels[x, y] = (48, 34, 32, 255)
+    pixels[9, 10] = (255, 224, 120, 255)
+
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
 
 def build_fade_overlay(level: int) -> bytes:
     bayer = (
@@ -176,6 +224,14 @@ def main() -> None:
             "name": f"ui_fade_{level:02d}.png",
             "data": build_fade_overlay(level),
         })
+    specs.append({
+        "name": "ui_win.png",
+        "data": build_win_title(),
+    })
+    specs.append({
+        "name": "ui_exit_door.png",
+        "data": build_exit_door(),
+    })
 
     asset_binary, _header, entries = convert(specs, base=ASSET_BASE)
     writes = list(struct.iter_unpack("<II", asset_binary))

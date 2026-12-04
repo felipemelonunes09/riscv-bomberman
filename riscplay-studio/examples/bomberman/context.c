@@ -23,6 +23,8 @@ Context* context_create(void) {
     context.state_timer = 0;
     context.camera_x = 0;
     context.camera_y = 0;
+    context.explosion_id_counter = 0;
+    context.victory_wait_for_release = 0;
 
     map_init(&context.map);
 

@@ -30,6 +30,7 @@ typedef struct {
     unsigned frame;
     unsigned move_timer;
     unsigned active;
+    unsigned protected_explosion_id;
 } Enemy;
 
 typedef struct {
@@ -44,15 +45,21 @@ typedef struct {
     int x;
     int y;
     unsigned timer;
+    unsigned id;
     unsigned up;
     unsigned down;
     unsigned left;
     unsigned right;
+    unsigned door_revealed_at_start;
+    unsigned door_penalty_triggered;
     PlaceableAsset asset;
 } Explosion;
 
 typedef struct {
     char tiles[MAP_HEIGHT][MAP_WIDTH];
+    int exit_x;
+    int exit_y;
+    unsigned exit_revealed;
 } Map;
 
 typedef struct {
@@ -64,8 +71,10 @@ typedef struct {
     GameState state;
     uint16_t input;
     unsigned state_timer;
+    unsigned explosion_id_counter;
     int camera_x;
     int camera_y;
+    unsigned victory_wait_for_release;
     unsigned bombs_count;
     unsigned explosions_count;
     unsigned enemies_count;

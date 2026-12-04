@@ -76,6 +76,8 @@ typedef enum {
     ASSET_UI_FADE_14,
     ASSET_UI_FADE_15,
     ASSET_UI_FADE_16,
+    ASSET_UI_WIN,
+    ASSET_UI_EXIT_DOOR,
     UI_ASSET_COUNT
 } UIAsset;
 

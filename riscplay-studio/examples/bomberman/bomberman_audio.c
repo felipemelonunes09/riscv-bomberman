@@ -56,6 +56,13 @@ static const AudioCueTone game_over_cue[] = {
     {262, 160, 9}
 };
 
+static const AudioCueTone victory_cue[] = {
+    {523, 90, 8},
+    {659, 90, 8},
+    {784, 90, 8},
+    {1047, 220, 9}
+};
+
 static const AudioCueTone enemy_death_cue[] = {
     {784, 45, 7},
     {1175, 90, 9}
@@ -284,6 +291,15 @@ void bomberman_audio_game_over(void) {
     pending_death_cue_count = 0;
     riscplay_audio_stop();
     audio_playCue(game_over_cue, ARRAY_LEN(game_over_cue));
+}
+
+void bomberman_audio_victory(void) {
+    audio_clearCue();
+    explosion_sfx_remaining_ms = 0;
+    pending_death_cue = 0;
+    pending_death_cue_count = 0;
+    riscplay_audio_stop();
+    audio_playCue(victory_cue, ARRAY_LEN(victory_cue));
 }
 
 void bomberman_audio_player_death(void) {

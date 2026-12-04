@@ -31,8 +31,13 @@ void map_init(Map *map)
 {
     int x;
     int y;
+    unsigned bricks_seen = 0;
 
     if (map == 0) return;
+
+    map->exit_x = -1;
+    map->exit_y = -1;
+    map->exit_revealed = 0;
 
     for (y = 0; y < MAP_HEIGHT; y++)
     {
@@ -58,6 +63,39 @@ void map_init(Map *map)
             else
             {
                 map->tiles[y][x] = 'G';
+            }
+        }
+    }
+
+    for (y = 1; y < MAP_HEIGHT - 1; y++)
+    {
+        for (x = 1; x < MAP_WIDTH - 1; x++)
+        {
+            if (map->tiles[y][x] != 'B')
+                continue;
+
+            bricks_seen++;
+            if (map_random() % bricks_seen == 0)
+            {
+                map->exit_x = x;
+                map->exit_y = y;
+            }
+        }
+    }
+
+    if (map->exit_x < 0)
+    {
+        for (y = 3; y < MAP_HEIGHT - 1 && map->exit_x < 0; y++)
+        {
+            for (x = 3; x < MAP_WIDTH - 1; x++)
+            {
+                if (map->tiles[y][x] == 'G')
+                {
+                    map->tiles[y][x] = 'B';
+                    map->exit_x = x;
+                    map->exit_y = y;
+                    break;
+                }
             }
         }
     }

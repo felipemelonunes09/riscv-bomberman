@@ -139,7 +139,9 @@ void engine_draw(Engine *engine)
     target = FRAMEBUFFERS[draw_buffer];
     fill_command = 0x30000000u | (target << 7);
 
-    background_color = engine->ctx->state == GAME_STATE_STAGE_INTRO
+    background_color =
+        engine->ctx->state == GAME_STATE_STAGE_INTRO ||
+        engine->ctx->state == GAME_STATE_VICTORY
         ? 0xFF000000u
         : DARK_BLUE;
     process_pixelUnit(fill_command, background_color);

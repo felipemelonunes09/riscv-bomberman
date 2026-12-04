@@ -46,6 +46,43 @@ static void game_updateCamera(Context *ctx)
     ctx->camera_y = desired_y / TILE_SIZE * TILE_SIZE;
 }
 
+static int game_boxOverlapsBomb(
+    int x,
+    int y,
+    int hitbox_x,
+    int hitbox_y,
+    int hitbox_width,
+    int hitbox_height,
+    const Bomb *bomb
+)
+{
+    int left = x + hitbox_x;
+    int top = y + hitbox_y;
+
+    return left < bomb->x + TILE_SIZE &&
+        left + hitbox_width > bomb->x &&
+        top < bomb->y + TILE_SIZE &&
+        top + hitbox_height > bomb->y;
+}
+
+static int game_distanceFromBombCenter(
+    int x,
+    int y,
+    int hitbox_x,
+    int hitbox_y,
+    int hitbox_width,
+    int hitbox_height,
+    const Bomb *bomb
+)
+{
+    int dx = x + hitbox_x + hitbox_width / 2 -
+        (bomb->x + TILE_SIZE / 2);
+    int dy = y + hitbox_y + hitbox_height / 2 -
+        (bomb->y + TILE_SIZE / 2);
+
+    return dx * dx + dy * dy;
+}
+
 void game_renderPlayer(Context *ctx)
 {
     RenderItem player_render;
@@ -106,6 +143,22 @@ void game_renderPlaceables(Context *ctx)
     RenderItem render_item;
     unsigned i;
 
+    if (ctx->map.exit_revealed)
+    {
+        int door_x = ctx->map.exit_x * TILE_SIZE - ctx->camera_x;
+        int door_y = MAP_OFFSET_Y +
+            ctx->map.exit_y * TILE_SIZE - ctx->camera_y;
+
+        if (door_x >= 0 && door_x + TILE_SIZE <= SCREEN_W &&
+            door_y >= MAP_OFFSET_Y && door_y + TILE_SIZE <= SCREEN_H)
+        {
+            render_item.asset = &ui_assets[ASSET_UI_EXIT_DOOR];
+            render_item.x = door_x;
+            render_item.y = door_y;
+            add_renderQueue(&render_item);
+        }
+    }
+
     for (i = 0; i < ctx->bombs_count; i++)
     {
         render_item.asset  = &placeable_assets[ctx->bombs[i].asset];
@@ -165,13 +218,17 @@ const RenderItem* game_getRender(Context *ctx, unsigned *count)
 
     *count = 0;
 
-    if (ctx->state == GAME_STATE_STAGE_INTRO)
+    if (ctx->state == GAME_STATE_STAGE_INTRO ||
+        ctx->state == GAME_STATE_VICTORY)
     {
-        render_queue[layer_index].asset = &ui_assets[ASSET_UI_STAGE_1];
+        UIAsset title_asset = ctx->state == GAME_STATE_STAGE_INTRO
+            ? ASSET_UI_STAGE_1
+            : ASSET_UI_WIN;
+        render_queue[layer_index].asset = &ui_assets[title_asset];
         render_queue[layer_index].x =
-            (SCREEN_W - ui_assets[ASSET_UI_STAGE_1].width) / 2;
+            (SCREEN_W - ui_assets[title_asset].width) / 2;
         render_queue[layer_index].y =
-            (SCREEN_H - ui_assets[ASSET_UI_STAGE_1].height) / 2;
+            (SCREEN_H - ui_assets[title_asset].height) / 2;
         layer_index++;
         *count = layer_index;
         return render_queue;
@@ -196,7 +253,10 @@ static int game_checkCollisionBox(
     int hitbox_x,
     int hitbox_y,
     int hitbox_width,
-    int hitbox_height
+    int hitbox_height,
+    int player_can_leave_bomb,
+    int origin_x,
+    int origin_y
 )
 {
     int left;
@@ -211,6 +271,7 @@ static int game_checkCollisionBox(
 
     int tile_x;
     int tile_y;
+    unsigned i;
 
     char tile;
 
@@ -251,6 +312,44 @@ static int game_checkCollisionBox(
         }
     }
 
+    for (i = 0; i < ctx->bombs_count; i++)
+    {
+        const Bomb *bomb = &ctx->bombs[i];
+
+        if (player_can_leave_bomb &&
+            game_boxOverlapsBomb(
+                origin_x,
+                origin_y,
+                hitbox_x,
+                hitbox_y,
+                hitbox_width,
+                hitbox_height,
+                bomb) &&
+            game_distanceFromBombCenter(
+                x,
+                y,
+                hitbox_x,
+                hitbox_y,
+                hitbox_width,
+                hitbox_height,
+                bomb) >
+            game_distanceFromBombCenter(
+                origin_x,
+                origin_y,
+                hitbox_x,
+                hitbox_y,
+                hitbox_width,
+                hitbox_height,
+                bomb))
+            continue;
+
+        if (left < bomb->x + TILE_SIZE &&
+            right >= bomb->x &&
+            top < bomb->y + TILE_SIZE &&
+            bottom >= bomb->y)
+            return 1;
+    }
+
     return 0;
 }
 
@@ -262,8 +361,6 @@ int game_checkCollision(
     int y
 )
 {
-    (void)character;
-
     return game_checkCollisionBox(
         ctx,
         x,
@@ -273,7 +370,10 @@ int game_checkCollision(
         PLAYER_HITBOX_X,
         PLAYER_HITBOX_Y,
         PLAYER_HITBOX_WIDTH,
-        PLAYER_HITBOX_HEIGHT
+        PLAYER_HITBOX_HEIGHT,
+        1,
+        character->x,
+        character->y
     );
 }
 
@@ -296,7 +396,10 @@ int game_checkEnemyCollision(
         ENEMY_HITBOX_X,
         ENEMY_HITBOX_Y,
         ENEMY_HITBOX_WIDTH,
-        ENEMY_HITBOX_HEIGHT
+        ENEMY_HITBOX_HEIGHT,
+        0,
+        x,
+        y
     );
 }
 
@@ -467,15 +570,21 @@ void game_placeableTick(Context* ctx)
 
         if (i != ctx->explosions_count)
         {
-            Explosion* last_explosion = &ctx->explosions[ctx->explosions_count];
+            Explosion *last_explosion =
+                &ctx->explosions[ctx->explosions_count];
 
             ctx->explosions[i].x = last_explosion->x;
             ctx->explosions[i].y = last_explosion->y;
             ctx->explosions[i].timer = last_explosion->timer;
+            ctx->explosions[i].id = last_explosion->id;
             ctx->explosions[i].up = last_explosion->up;
             ctx->explosions[i].down = last_explosion->down;
             ctx->explosions[i].left = last_explosion->left;
             ctx->explosions[i].right = last_explosion->right;
+            ctx->explosions[i].door_revealed_at_start =
+                last_explosion->door_revealed_at_start;
+            ctx->explosions[i].door_penalty_triggered =
+                last_explosion->door_penalty_triggered;
             ctx->explosions[i].asset = last_explosion->asset;
         }
     }
@@ -493,6 +602,35 @@ void game_placeableTick(Context* ctx)
     }
 }
 
+static int game_allEnemiesDefeated(const Context *ctx)
+{
+    unsigned i;
+
+    for (i = 0; i < ctx->enemies_count; i++)
+    {
+        if (ctx->enemies[i].active)
+            return 0;
+    }
+
+    return 1;
+}
+
+static int game_playerIsAtExit(const Context *ctx)
+{
+    int player_tile_x =
+        (ctx->player.x + CHAR_WIDTH / 2) / TILE_SIZE;
+    int player_tile_y = (
+        ctx->player.y +
+        PLAYER_HITBOX_Y +
+        PLAYER_HITBOX_HEIGHT / 2 -
+        MAP_OFFSET_Y
+    ) / TILE_SIZE;
+
+    return ctx->map.exit_revealed &&
+        player_tile_x == ctx->map.exit_x &&
+        player_tile_y == ctx->map.exit_y;
+}
+
 void game_tick(Context *ctx)
 {
     if (ctx->state == GAME_STATE_STAGE_INTRO)
@@ -502,6 +640,24 @@ void game_tick(Context *ctx)
         {
             ctx->state = GAME_STATE_PLAYING;
             ctx->state_timer = 0;
+        }
+        return;
+    }
+
+    if (ctx->state == GAME_STATE_VICTORY)
+    {
+        ctx->state_timer += FRAME_TIME_MS;
+
+        if (ctx->victory_wait_for_release)
+        {
+            if (ctx->input == 0)
+                ctx->victory_wait_for_release = 0;
+        }
+        else if (ctx->state_timer >= VICTORY_RESTART_INPUT_DELAY_MS &&
+            ctx->input != 0)
+        {
+            context_create();
+            bomberman_audio_stage_start();
         }
         return;
     }
@@ -537,6 +693,16 @@ void game_tick(Context *ctx)
         return;
 
     game_placeableTick(ctx);
+    if (ctx->state != GAME_STATE_PLAYING)
+        return;
+
+    if (game_allEnemiesDefeated(ctx) && game_playerIsAtExit(ctx))
+    {
+        ctx->state = GAME_STATE_VICTORY;
+        ctx->state_timer = 0;
+        ctx->victory_wait_for_release = ctx->input != 0;
+        bomberman_audio_victory();
+    }
 }
 
 void game_killPlayer(Context *ctx)

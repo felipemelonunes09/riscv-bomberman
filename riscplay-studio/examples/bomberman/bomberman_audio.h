@@ -9,6 +9,7 @@ void bomberman_audio_tick(void);
 void bomberman_audio_tick_ms(uint32_t elapsed_ms);
 void bomberman_audio_stage_start(void);
 void bomberman_audio_game_over(void);
+void bomberman_audio_victory(void);
 void bomberman_audio_player_death(void);
 void bomberman_audio_enemy_death(void);
 

@@ -4,6 +4,7 @@
 #include "definition.h"
 #include "game.h"
 #include "../bomberman_audio.h"
+#include "enemy.h"
 
 static unsigned explosion_castRay(
     Context *ctx,
@@ -32,6 +33,9 @@ static unsigned explosion_castRay(
         if (tile == 'B')
         {
             ctx->map.tiles[tile_y][tile_x] = 'G';
+            if (tile_x == ctx->map.exit_x &&
+                tile_y == ctx->map.exit_y)
+                ctx->map.exit_revealed = 1;
             return distance;
         }
     }
@@ -74,7 +78,13 @@ void explosion_init(Context *ctx, Explosion *explosion, const Bomb *bomb)
     explosion->x = center_x * TILE_SIZE;
     explosion->y = MAP_OFFSET_Y + center_y * TILE_SIZE;
     explosion->timer = 0;
+    ctx->explosion_id_counter++;
+    if (ctx->explosion_id_counter == 0)
+        ctx->explosion_id_counter++;
+    explosion->id = ctx->explosion_id_counter;
     explosion->asset = ASSET_PLACEABLE_EXPLOSION_1;
+    explosion->door_revealed_at_start = ctx->map.exit_revealed;
+    explosion->door_penalty_triggered = 0;
 
     explosion->up = explosion_castRay(ctx, center_x, center_y, 0, -1);
     explosion->down = explosion_castRay(ctx, center_x, center_y, 0, 1);
@@ -140,7 +150,7 @@ static int explosion_hitsBox(
     return 0;
 }
 
-void explosion_applyDamage(Context *ctx, const Explosion *explosion)
+void explosion_applyDamage(Context *ctx, Explosion *explosion)
 {
     unsigned i;
     int enemy_killed = 0;
@@ -164,6 +174,7 @@ void explosion_applyDamage(Context *ctx, const Explosion *explosion)
         Enemy *enemy = &ctx->enemies[i];
 
         if (enemy->active &&
+            enemy->protected_explosion_id != explosion->id &&
             explosion_hitsBox(
                 explosion,
                 enemy->x + ENEMY_HITBOX_X,
@@ -178,6 +189,26 @@ void explosion_applyDamage(Context *ctx, const Explosion *explosion)
 
     if (enemy_killed)
         bomberman_audio_enemy_death();
+
+    if (explosion->door_revealed_at_start &&
+        !explosion->door_penalty_triggered &&
+        explosion_containsTile(
+            explosion,
+            ctx->map.exit_x,
+            ctx->map.exit_y))
+    {
+        explosion->door_penalty_triggered = 1;
+        int spawned_enemy_index = enemy_spawnFromDoor(
+            ctx,
+            ctx->map.exit_x,
+            ctx->map.exit_y);
+
+        if (spawned_enemy_index >= 0)
+        {
+            ctx->enemies[spawned_enemy_index].protected_explosion_id =
+                explosion->id;
+        }
+    }
 }
 
 static void explosion_addRender(

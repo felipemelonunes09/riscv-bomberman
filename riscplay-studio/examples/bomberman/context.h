@@ -58,6 +58,7 @@ typedef struct {
 
 typedef struct {
     char tiles[MAP_HEIGHT][MAP_WIDTH];
+    unsigned stage;
     int exit_x;
     int exit_y;
     unsigned exit_revealed;
@@ -72,10 +73,12 @@ typedef struct {
     GameState state;
     uint16_t input;
     unsigned state_timer;
+    unsigned title_frame_counter;
+    unsigned stage;
+    uint32_t random_state;
     unsigned explosion_id_counter;
     int camera_x;
     int camera_y;
-    unsigned victory_wait_for_release;
     unsigned bombs_count;
     unsigned explosions_count;
     unsigned enemies_count;

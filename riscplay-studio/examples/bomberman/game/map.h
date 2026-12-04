@@ -4,7 +4,7 @@
 #include "../context.h"
 #include "render.h"
 
-void map_init(Map *map);
+void map_init(Map *map, unsigned stage, uint32_t *random_state);
 
 unsigned map_getRender(
     const Map *map,

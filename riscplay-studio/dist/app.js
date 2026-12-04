@@ -86,7 +86,7 @@ function queueAudio(samples){
   audioTime=Math.max(audioTime,audioContext.currentTime+.035);source.start(audioTime);audioTime+=buffer.duration;audioSources.add(source);source.onended=()=>audioSources.delete(source);
 }
 function togglePause(){paused=!paused;worker.postMessage({type:'pause',paused});$('pause').textContent=paused?'▶ Continuar':'Ⅱ Pausar';$('run-dot').style.background=paused?'var(--amber)':'var(--accent)';if(paused)silence();}
-const keyMap={ArrowUp:4,KeyW:4,ArrowRight:5,ArrowDown:6,ArrowLeft:7,Space:14,KeyZ:14,Enter:14,KeyX:13,KeyA:15,KeyS:12,KeyQ:10,KeyE:11,ShiftLeft:8,ShiftRight:9};
+const keyMap={ArrowUp:4,KeyW:4,ArrowRight:5,ArrowDown:6,ArrowLeft:7,Space:14,KeyZ:14,Enter:3,KeyX:13,KeyA:15,KeyS:12,KeyQ:10,KeyE:11,ShiftLeft:8,ShiftRight:9};
 function typing(el){return el?.closest?.('.cm-editor,input,textarea,select,[contenteditable="true"]');}
 addEventListener('keydown',e=>{if(typing(e.target)||e.ctrlKey||e.metaKey||e.altKey)return;const bit=keyMap[e.code];if(bit!==undefined){e.preventDefault();keyboard|=1<<bit;}});
 addEventListener('keyup',e=>{const bit=keyMap[e.code];if(bit!==undefined){keyboard&=~(1<<bit);if(!typing(e.target))e.preventDefault();}});
@@ -110,7 +110,7 @@ function animation(t){
 }requestAnimationFrame(animation);
 function createPad(target){
   const dpad=document.createElement('div');dpad.className='dpad';const face=document.createElement('div');face.className='facepad';
-  for(const [label,bit,container] of [['↑',4,dpad],['←',7,dpad],['→',5,dpad],['↓',6,dpad],['□',15,face],['△',12,face],['×',14,face],['○',13,face]]){
+  for(const [label,bit,container] of [['↑',4,dpad],['←',7,dpad],['→',5,dpad],['↓',6,dpad],['□',15,face],['△',12,face],['×',14,face],['○',13,face],['Start',3,face]]){
     const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-label','Controle '+label);b.dataset.bit=bit;
     b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);touch|=1<<bit;b.classList.add('pressed');};
     const up=()=>{touch&=~(1<<bit);b.classList.remove('pressed');};b.onpointerup=up;b.onpointercancel=up;b.onlostpointercapture=up;container.append(b);

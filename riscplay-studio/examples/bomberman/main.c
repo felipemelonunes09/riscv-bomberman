@@ -8,7 +8,6 @@ int main(void) {
 
     engine_init(&engine);
     bomberman_audio_init();
-    bomberman_audio_stage_start();
 
     for (;;) {
         engine_tick(&engine);

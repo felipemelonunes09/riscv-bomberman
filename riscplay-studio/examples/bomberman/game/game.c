@@ -46,6 +46,59 @@ static void game_updateCamera(Context *ctx)
     ctx->camera_y = desired_y / TILE_SIZE * TILE_SIZE;
 }
 
+static void game_beginStage(Context *ctx, unsigned stage, uint32_t seed)
+{
+    enemy_seedRandom(ctx, seed);
+    ctx->stage = stage;
+    ctx->player.x = TILE_SIZE;
+    ctx->player.y = MAP_OFFSET_Y + TILE_SIZE;
+    ctx->player.asset = ASSET_PLAYER_IDLE;
+    ctx->player.facing = 1;
+    ctx->player.direction = 2;
+    ctx->player.frame = 0;
+    ctx->player.moving = 0;
+    ctx->player.bomb_cooldown = 0;
+    ctx->bombs_count = 0;
+    ctx->explosions_count = 0;
+    ctx->explosion_id_counter = 0;
+    ctx->enemies_count = stage >= 2u
+        ? STAGE_2_ENEMY_COUNT
+        : STAGE_1_ENEMY_COUNT;
+    ctx->camera_x = 0;
+    ctx->camera_y = 0;
+
+    map_init(&ctx->map, stage, &ctx->random_state);
+    enemy_init(ctx);
+
+    ctx->state = GAME_STATE_STAGE_INTRO;
+    ctx->state_timer = 0;
+    bomberman_audio_stage_start();
+}
+
+static void game_tickTitle(Context *ctx)
+{
+    uint32_t value;
+
+    ctx->title_frame_counter++;
+    value = ctx->random_state ^
+        (ctx->title_frame_counter * 0x9E3779B9u) ^
+        ((uint32_t)ctx->input * 0x85EBCA6Bu);
+    value ^= value << 13;
+    value ^= value >> 17;
+    value ^= value << 5;
+    if (value == 0)
+        value = 0x6D2B79F5u;
+    ctx->random_state = value;
+
+    if (ctx->input != 0)
+    {
+        ctx->random_state =
+            value ^ (ctx->title_frame_counter * 0x27D4EB2Fu);
+        ctx->state = GAME_STATE_TITLE_TRANSITION;
+        ctx->state_timer = 0;
+    }
+}
+
 static int game_boxOverlapsBomb(
     int x,
     int y,
@@ -99,7 +152,8 @@ void game_renderEnemies(Context *ctx)
             enemy_render.y + ENEMY_HEIGHT > SCREEN_H)
             continue;
 
-        enemy_render.asset = &enemy_assets[ASSET_ENEMY_PURPLE];
+        enemy_render.asset = &enemy_assets[
+            ctx->stage >= 2u ? ASSET_ENEMY_ONIL : ASSET_ENEMY_PURPLE];
         add_renderQueue(&enemy_render);
     }
 }
@@ -200,12 +254,43 @@ const RenderItem* game_getRender(Context *ctx, unsigned *count)
 
     *count = 0;
 
+    if (ctx->state == GAME_STATE_TITLE ||
+        ctx->state == GAME_STATE_TITLE_TRANSITION)
+    {
+        const Asset *logo = &ui_assets[ASSET_UI_LOGO];
+        const Asset *press_start = &ui_assets[ASSET_UI_PRESS_START];
+
+        render_queue[layer_index].asset = logo;
+        render_queue[layer_index].x = (SCREEN_W - logo->width) / 2;
+        render_queue[layer_index].y = 38;
+        layer_index++;
+
+        if (ctx->state == GAME_STATE_TITLE &&
+            (ctx->title_frame_counter / 30u) % 2u == 0)
+        {
+            render_queue[layer_index].asset = press_start;
+            render_queue[layer_index].x =
+                (SCREEN_W - press_start->width) / 2;
+            render_queue[layer_index].y = 122;
+            layer_index++;
+        }
+
+        *count = layer_index;
+        return render_queue;
+    }
+
     if (ctx->state == GAME_STATE_STAGE_INTRO ||
         ctx->state == GAME_STATE_VICTORY)
     {
-        UIAsset title_asset = ctx->state == GAME_STATE_STAGE_INTRO
-            ? ASSET_UI_STAGE_1
-            : ASSET_UI_WIN;
+        UIAsset title_asset;
+
+        if (ctx->state == GAME_STATE_VICTORY)
+            title_asset = ASSET_UI_WIN;
+        else
+            title_asset = ctx->stage >= 2u
+                ? ASSET_UI_STAGE_2
+                : ASSET_UI_STAGE_1;
+
         render_queue[layer_index].asset = &ui_assets[title_asset];
         render_queue[layer_index].x =
             (SCREEN_W - ui_assets[title_asset].width) / 2;
@@ -599,10 +684,27 @@ static int game_playerIsAtExit(const Context *ctx)
 
 void game_tick(Context *ctx)
 {
+    if (ctx->state == GAME_STATE_TITLE)
+    {
+        game_tickTitle(ctx);
+        return;
+    }
+
+    if (ctx->state == GAME_STATE_TITLE_TRANSITION)
+    {
+        ctx->state_timer += FRAME_TIME_MS;
+        if (ctx->state_timer >= TITLE_TRANSITION_DURATION_MS)
+            game_beginStage(ctx, 1u, ctx->random_state);
+        return;
+    }
+
     if (ctx->state == GAME_STATE_STAGE_INTRO)
     {
         ctx->state_timer += FRAME_TIME_MS;
-        if (ctx->state_timer >= STAGE_INTRO_DURATION_MS)
+        if (ctx->state_timer >= (
+                ctx->stage >= 2u
+                    ? STAGE_TRANSITION_DURATION_MS
+                    : STAGE_INTRO_DURATION_MS))
         {
             ctx->state = GAME_STATE_PLAYING;
             ctx->state_timer = 0;
@@ -611,22 +713,7 @@ void game_tick(Context *ctx)
     }
 
     if (ctx->state == GAME_STATE_VICTORY)
-    {
-        ctx->state_timer += FRAME_TIME_MS;
-
-        if (ctx->victory_wait_for_release)
-        {
-            if (ctx->input == 0)
-                ctx->victory_wait_for_release = 0;
-        }
-        else if (ctx->state_timer >= VICTORY_RESTART_INPUT_DELAY_MS &&
-            ctx->input != 0)
-        {
-            context_create();
-            bomberman_audio_stage_start();
-        }
         return;
-    }
 
     if (ctx->state == GAME_STATE_GAME_OVER)
     {
@@ -639,15 +726,17 @@ void game_tick(Context *ctx)
             ctx->player.frame++;
         }
 
-        ctx->state_timer += FRAME_TIME_MS;
-        if (ctx->state_timer >= GAME_OVER_SOUND_DELAY_MS &&
-            ctx->state_timer - FRAME_TIME_MS < GAME_OVER_SOUND_DELAY_MS)
-            bomberman_audio_game_over();
-
-        if (ctx->state_timer >= DEATH_RESTART_DELAY_MS)
+        if (ctx->state_timer < GAME_OVER_TEXT_DELAY_MS)
         {
-            context_create();
-            bomberman_audio_stage_start();
+            unsigned previous_timer = ctx->state_timer;
+
+            ctx->state_timer += FRAME_TIME_MS;
+            if (ctx->state_timer > GAME_OVER_TEXT_DELAY_MS)
+                ctx->state_timer = GAME_OVER_TEXT_DELAY_MS;
+
+            if (previous_timer < GAME_OVER_SOUND_DELAY_MS &&
+                ctx->state_timer >= GAME_OVER_SOUND_DELAY_MS)
+                bomberman_audio_game_over();
         }
         return;
     }
@@ -662,12 +751,21 @@ void game_tick(Context *ctx)
     if (ctx->state != GAME_STATE_PLAYING)
         return;
 
-    if (game_allEnemiesDefeated(ctx) && game_playerIsAtExit(ctx))
+    if (game_allEnemiesDefeated(ctx))
     {
-        ctx->state = GAME_STATE_VICTORY;
-        ctx->state_timer = 0;
-        ctx->victory_wait_for_release = ctx->input != 0;
-        bomberman_audio_victory();
+        if (ctx->stage == 1u)
+        {
+            game_beginStage(
+                ctx,
+                2u,
+                ctx->random_state ^ (ctx->explosion_id_counter + 1u));
+        }
+        else if (game_playerIsAtExit(ctx))
+        {
+            ctx->state = GAME_STATE_VICTORY;
+            ctx->state_timer = 0;
+            bomberman_audio_victory();
+        }
     }
 }
 

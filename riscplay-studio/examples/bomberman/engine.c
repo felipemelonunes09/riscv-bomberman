@@ -140,6 +140,8 @@ void engine_draw(Engine *engine)
     fill_command = 0x30000000u | (target << 7);
 
     background_color =
+        engine->ctx->state == GAME_STATE_TITLE ||
+        engine->ctx->state == GAME_STATE_TITLE_TRANSITION ||
         engine->ctx->state == GAME_STATE_STAGE_INTRO ||
         engine->ctx->state == GAME_STATE_VICTORY
         ? 0xFF000000u
@@ -151,7 +153,8 @@ void engine_draw(Engine *engine)
         engine_drawAsset(render_items[i].asset, render_items[i].x, render_items[i].y);
     }
 
-    if (engine->ctx->state == GAME_STATE_GAME_OVER)
+    if (engine->ctx->state == GAME_STATE_GAME_OVER ||
+        engine->ctx->state == GAME_STATE_TITLE_TRANSITION)
     {
         unsigned fade_level =
             engine->ctx->state_timer / DEATH_FADE_STEP_MS;
@@ -171,6 +174,18 @@ void engine_draw(Engine *engine)
                     y
                 );
             }
+        }
+
+        if (engine->ctx->state == GAME_STATE_GAME_OVER &&
+            engine->ctx->state_timer >= GAME_OVER_TEXT_DELAY_MS)
+        {
+            const Asset *game_over = &ui_assets[ASSET_UI_GAME_OVER];
+
+            engine_drawAsset(
+                game_over,
+                (SCREEN_W - game_over->width) / 2,
+                (SCREEN_H - game_over->height) / 2
+            );
         }
     }
 

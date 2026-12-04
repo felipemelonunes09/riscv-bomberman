@@ -30,7 +30,11 @@ const Asset tile_assets[TILE_ASSET_COUNT] = {
     [ASSET_TILE_BRICK]  = { 0x101A20u, 0x101B20u, 16, 16 },
     [ASSET_TILE_GRASS]  = { 0x101B60u, 0x101C60u, 16, 16 },
     [ASSET_TILE_STONE]  = { 0x101CA0u, 0x101DA0u, 16, 16 },
-    [ASSET_TILE_WALL]   = { 0x101DE0u, 0x101EE0u, 16, 16 }
+    [ASSET_TILE_WALL]   = { 0x101DE0u, 0x101EE0u, 16, 16 },
+    [ASSET_TILE_BRICK_STAGE_2] = {0x112C40u, 0x112D40u, 16, 16},
+    [ASSET_TILE_GRASS_STAGE_2] = {0x112D80u, 0x112E80u, 16, 16},
+    [ASSET_TILE_STONE_STAGE_2] = {0x112EC0u, 0x112FC0u, 16, 16},
+    [ASSET_TILE_WALL_STAGE_2] = {0x113000u, 0x113100u, 16, 16}
 };
 
 const Asset placeable_assets[PLACEABLE_COUNT] = {
@@ -52,6 +56,12 @@ const Asset enemy_assets[ENEMY_ASSET_COUNT] = {
     [ASSET_ENEMY_PURPLE] = {
         0x103220u,
         0x103320u,
+        16,
+        24
+    },
+    [ASSET_ENEMY_ONIL] = {
+        0x113140u,
+        0x113240u,
         16,
         24
     }
@@ -76,5 +86,9 @@ const Asset ui_assets[UI_ASSET_COUNT] = {
     [ASSET_UI_FADE_15] = {0x1109A0u, 0x110AA0u, 120, 120},
     [ASSET_UI_FADE_16] = {0x1118B0u, 0x1119B0u, 120, 120},
     [ASSET_UI_WIN] = {0x1127C0u, 0x1128C0u, 96, 24},
-    [ASSET_UI_EXIT_DOOR] = {0x112B00u, 0x112C00u, 16, 16}
+    [ASSET_UI_EXIT_DOOR] = {0x112B00u, 0x112C00u, 16, 16},
+    [ASSET_UI_STAGE_2] = {0x113B30u, 0x113C30u, 96, 24},
+    [ASSET_UI_LOGO] = {0x1132A0u, 0x1133A0u, 120, 40},
+    [ASSET_UI_PRESS_START] = {0x113850u, 0x113950u, 120, 16},
+    [ASSET_UI_GAME_OVER] = {0x113E70u, 0x113F70u, 120, 32}
 };

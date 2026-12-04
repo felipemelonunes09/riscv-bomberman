@@ -35,6 +35,10 @@ typedef enum {
     ASSET_TILE_GRASS,
     ASSET_TILE_STONE,
     ASSET_TILE_WALL,
+    ASSET_TILE_BRICK_STAGE_2,
+    ASSET_TILE_GRASS_STAGE_2,
+    ASSET_TILE_STONE_STAGE_2,
+    ASSET_TILE_WALL_STAGE_2,
     TILE_ASSET_COUNT
 } TileAsset;
 
@@ -55,6 +59,7 @@ typedef enum {
 
 typedef enum {
     ASSET_ENEMY_PURPLE = 0,
+    ASSET_ENEMY_ONIL,
     ENEMY_ASSET_COUNT
 } EnemyAsset;
 
@@ -78,6 +83,10 @@ typedef enum {
     ASSET_UI_FADE_16,
     ASSET_UI_WIN,
     ASSET_UI_EXIT_DOOR,
+    ASSET_UI_STAGE_2,
+    ASSET_UI_LOGO,
+    ASSET_UI_PRESS_START,
+    ASSET_UI_GAME_OVER,
     UI_ASSET_COUNT
 } UIAsset;
 

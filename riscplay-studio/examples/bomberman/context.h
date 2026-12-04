@@ -31,6 +31,7 @@ typedef struct {
     unsigned move_timer;
     unsigned active;
     unsigned protected_explosion_id;
+    uint32_t random_state;
 } Enemy;
 
 typedef struct {

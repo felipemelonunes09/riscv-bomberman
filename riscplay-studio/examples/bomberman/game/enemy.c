@@ -7,15 +7,72 @@
 /* Gerador simples de números pseudoaleatórios.
  * Não depende da biblioteca padrão.
  */
-static uint32_t random_state = 0x12345678u;
+static uint32_t spawn_random_state = 0x12345678u;
 
-static uint32_t enemy_random(void)
+static uint32_t enemy_spawnRandom(void)
 {
-    random_state ^= random_state << 13;
-    random_state ^= random_state >> 17;
-    random_state ^= random_state << 5;
+    spawn_random_state ^= spawn_random_state << 13;
+    spawn_random_state ^= spawn_random_state >> 17;
+    spawn_random_state ^= spawn_random_state << 5;
 
-    return random_state;
+    return spawn_random_state;
+}
+
+static void enemy_seedMovementRandom(
+    const Context *ctx,
+    Enemy *enemy,
+    unsigned enemy_index
+)
+{
+    enemy->random_state = 0xA341316Cu ^
+        ((uint32_t)(enemy->x + 1) * 0x9E3779B9u) ^
+        ((uint32_t)(enemy->y + 1) * 0x85EBCA6Bu) ^
+        ((uint32_t)(ctx->player.x + 1) * 0xC2B2AE35u) ^
+        ((uint32_t)(ctx->player.y + 1) * 0x27D4EB2Fu) ^
+        ((enemy_index + 1u) * 0x165667B1u) ^
+        ctx->explosion_id_counter;
+
+    if (enemy->random_state == 0)
+        enemy->random_state = 0x6D2B79F5u;
+}
+
+static uint32_t enemy_movementRandom(Context *ctx, Enemy *enemy)
+{
+    static const int neighbor_dx[4] = {0, 1, 0, -1};
+    static const int neighbor_dy[4] = {-1, 0, 1, 0};
+    int tile_x = enemy->x / TILE_SIZE;
+    int tile_y = (enemy->y - MAP_OFFSET_Y) / TILE_SIZE;
+    uint32_t local_map_state = 2166136261u;
+    uint32_t value = enemy->random_state;
+    unsigned i;
+
+    for (i = 0; i < 4; i++)
+    {
+        int x = tile_x + neighbor_dx[i];
+        int y = tile_y + neighbor_dy[i];
+
+        if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT)
+            continue;
+
+        local_map_state ^= (uint32_t)(unsigned char)ctx->map.tiles[y][x];
+        local_map_state *= 16777619u;
+    }
+
+    value ^= ((uint32_t)(ctx->player.x + 1) * 0x9E3779B9u);
+    value ^= ((uint32_t)(ctx->player.y + 1) * 0x85EBCA6Bu);
+    value ^= ((uint32_t)ctx->input << 16);
+    value ^= (ctx->bombs_count + 1u) * 0xC2B2AE35u;
+    value ^= (ctx->explosions_count + 1u) * 0x27D4EB2Fu;
+    value ^= local_map_state;
+    value ^= value << 13;
+    value ^= value >> 17;
+    value ^= value << 5;
+
+    if (value == 0)
+        value = 0x6D2B79F5u;
+
+    enemy->random_state = value;
+    return value;
 }
 
 static int enemy_boxesOverlap(
@@ -129,7 +186,7 @@ void enemy_init(Context *ctx)
     for (enemy_index = 0; enemy_index < requested_count; enemy_index++)
     {
         Enemy *enemy = &ctx->enemies[enemy_index];
-        unsigned start = enemy_random() % cell_count;
+        unsigned start = enemy_spawnRandom() % cell_count;
         unsigned offset;
 
         for (offset = 0; offset < cell_count; offset++)
@@ -146,11 +203,12 @@ void enemy_init(Context *ctx)
             enemy->x = x;
             enemy->y = y;
             enemy->direction =
-                (EnemyDirection)(enemy_random() % 4u);
+                (EnemyDirection)(enemy_spawnRandom() % 4u);
             enemy->frame = 0;
             enemy->move_timer = 0;
             enemy->protected_explosion_id = 0;
             enemy->active = 1;
+            enemy_seedMovementRandom(ctx, enemy, enemy_index);
             placed++;
             break;
         }
@@ -300,10 +358,11 @@ static void enemy_changeDirection(Context *ctx, Enemy *enemy)
     }
 
     if (forward_available &&
-        (alternative_count == 0 || enemy_random() % 3u != 0))
+        (alternative_count == 0 ||
+            enemy_movementRandom(ctx, enemy) % 5u < 2u))
     {
         enemy->move_timer = ENEMY_TURN_MIN +
-            enemy_random() %
+            enemy_movementRandom(ctx, enemy) %
             (ENEMY_TURN_MAX - ENEMY_TURN_MIN + 1u);
         return;
     }
@@ -311,7 +370,8 @@ static void enemy_changeDirection(Context *ctx, Enemy *enemy)
     if (alternative_count > 0)
     {
         enemy->direction =
-            alternatives[enemy_random() % alternative_count];
+            alternatives[
+                enemy_movementRandom(ctx, enemy) % alternative_count];
     }
     else if (!forward_available &&
         enemy_canMoveOneTile(ctx, enemy, reverse))
@@ -320,14 +380,14 @@ static void enemy_changeDirection(Context *ctx, Enemy *enemy)
     }
 
     enemy->move_timer = ENEMY_TURN_MIN +
-        enemy_random() %
+        enemy_movementRandom(ctx, enemy) %
         (ENEMY_TURN_MAX - ENEMY_TURN_MIN + 1u);
 }
 
 int enemy_spawnFromDoor(Context *ctx, int door_x, int door_y)
 {
     unsigned enemy_index;
-    unsigned start_direction = enemy_random() % 4u;
+    unsigned start_direction = enemy_spawnRandom() % 4u;
     unsigned radius;
 
     for (enemy_index = 0; enemy_index < MAX_ENEMY_COUNT; enemy_index++)
@@ -339,7 +399,8 @@ int enemy_spawnFromDoor(Context *ctx, int door_x, int door_y)
         if (enemy->active)
             continue;
 
-        enemy->direction = (EnemyDirection)(enemy_random() % 4u);
+        enemy->direction =
+            (EnemyDirection)(enemy_spawnRandom() % 4u);
 
         for (radius = 0; radius <= 2; radius++)
         {
@@ -402,6 +463,7 @@ enemy_spawned:
         enemy->frame = 0;
         enemy->protected_explosion_id = 0;
         enemy->active = 1;
+        enemy_seedMovementRandom(ctx, enemy, enemy_index);
         if (enemy_index >= ctx->enemies_count)
             ctx->enemies_count = enemy_index + 1u;
         return (int)enemy_index;

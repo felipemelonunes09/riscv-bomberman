@@ -65,24 +65,6 @@ static int game_boxOverlapsBomb(
         top + hitbox_height > bomb->y;
 }
 
-static int game_distanceFromBombCenter(
-    int x,
-    int y,
-    int hitbox_x,
-    int hitbox_y,
-    int hitbox_width,
-    int hitbox_height,
-    const Bomb *bomb
-)
-{
-    int dx = x + hitbox_x + hitbox_width / 2 -
-        (bomb->x + TILE_SIZE / 2);
-    int dy = y + hitbox_y + hitbox_height / 2 -
-        (bomb->y + TILE_SIZE / 2);
-
-    return dx * dx + dy * dy;
-}
-
 void game_renderPlayer(Context *ctx)
 {
     RenderItem player_render;
@@ -318,22 +300,6 @@ static int game_checkCollisionBox(
 
         if (player_can_leave_bomb &&
             game_boxOverlapsBomb(
-                origin_x,
-                origin_y,
-                hitbox_x,
-                hitbox_y,
-                hitbox_width,
-                hitbox_height,
-                bomb) &&
-            game_distanceFromBombCenter(
-                x,
-                y,
-                hitbox_x,
-                hitbox_y,
-                hitbox_width,
-                hitbox_height,
-                bomb) >
-            game_distanceFromBombCenter(
                 origin_x,
                 origin_y,
                 hitbox_x,

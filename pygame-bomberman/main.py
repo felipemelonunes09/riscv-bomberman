@@ -1,3 +1,7 @@
+import os
+
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+
 import pygame
 
 from config import FPS, SCREEN_HEIGHT, SCREEN_WIDTH, WINDOW_SCALE
@@ -5,7 +9,7 @@ from game import Game
 
 
 def main() -> None:
-    pygame.init()
+    pygame.display.init()
     pygame.display.set_caption("RiscPlay Bomberman - Pygame")
     window = pygame.display.set_mode(
         (SCREEN_WIDTH * WINDOW_SCALE, SCREEN_HEIGHT * WINDOW_SCALE)

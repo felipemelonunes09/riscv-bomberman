@@ -43,6 +43,32 @@ DIRECTIONS = {
     "right": (1, 0),
 }
 
+PIXEL_FONT = {
+    " ": ("00000",) * 7,
+    "!": ("00100", "00100", "00100", "00100", "00100", "00000", "00100"),
+    "/": ("00001", "00010", "00100", "00100", "01000", "10000", "00000"),
+    "1": ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
+    "2": ("01110", "10001", "00001", "00010", "00100", "01000", "11111"),
+    ":": ("00000", "00100", "00100", "00000", "00100", "00100", "00000"),
+    "A": ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
+    "B": ("11110", "10001", "10001", "11110", "10001", "10001", "11110"),
+    "C": ("01111", "10000", "10000", "10000", "10000", "10000", "01111"),
+    "D": ("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
+    "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
+    "G": ("01111", "10000", "10000", "10111", "10001", "10001", "01110"),
+    "I": ("11111", "00100", "00100", "00100", "00100", "00100", "11111"),
+    "M": ("10001", "11011", "10101", "10101", "10001", "10001", "10001"),
+    "N": ("10001", "11001", "11001", "10101", "10011", "10011", "10001"),
+    "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "P": ("11110", "10001", "10001", "11110", "10000", "10000", "10000"),
+    "R": ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
+    "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
+    "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
+    "U": ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "V": ("10001", "10001", "10001", "10001", "10001", "01010", "00100"),
+    "W": ("10001", "10001", "10001", "10101", "10101", "10101", "01010"),
+}
+
 
 @dataclass
 class Player:
@@ -152,8 +178,6 @@ class Assets:
 class Game:
     def __init__(self) -> None:
         self.assets = Assets()
-        self.font = pygame.font.Font(None, 20)
-        self.small_font = pygame.font.Font(None, 13)
         self.random = random.Random()
         self.state = "title"
         self.state_timer = 0.0
@@ -251,7 +275,7 @@ class Game:
                 surface,
                 "ENTER PARA REINICIAR",
                 SCREEN_HEIGHT // 2 + 14,
-                self.small_font,
+                scale=1,
             )
         elif self.state == "victory":
             overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
@@ -262,7 +286,7 @@ class Game:
                 surface,
                 "ENTER PARA REINICIAR",
                 SCREEN_HEIGHT // 2 + 14,
-                self.small_font,
+                scale=1,
             )
 
     def _begin_stage(self, stage: int) -> None:
@@ -890,19 +914,47 @@ class Game:
         logo_x = (SCREEN_WIDTH - self.assets.logo.get_width()) // 2
         surface.blit(self.assets.logo, (logo_x, 42))
         if int(self.state_timer * 2) % 2 == 0:
-            self._draw_centered(surface, "PRESSIONE ENTER", 118, self.small_font)
-        self._draw_centered(surface, "SETAS/WASD: MOVER  ESPACO: BOMBA", 150, self.small_font)
+            self._draw_centered(surface, "PRESSIONE ENTER", 118, scale=1)
+        self._draw_centered(
+            surface,
+            "SETAS/WASD: MOVER  ESPACO: BOMBA",
+            150,
+            scale=1,
+        )
 
     def _draw_centered(
         self,
         surface: pygame.Surface,
         text: str,
         y: int,
-        font: pygame.font.Font | None = None,
+        scale: int = 2,
     ) -> None:
-        selected_font = font or self.font
-        shadow = selected_font.render(text, False, COLOR_SHADOW)
-        rendered = selected_font.render(text, False, COLOR_TEXT)
-        x = (SCREEN_WIDTH - rendered.get_width()) // 2
-        surface.blit(shadow, (x + 1, y + 1))
-        surface.blit(rendered, (x, y))
+        width = (len(text) * 6 - 1) * scale
+        x = (SCREEN_WIDTH - width) // 2
+        self._draw_pixel_text(surface, text, x + 1, y + 1, scale, COLOR_SHADOW)
+        self._draw_pixel_text(surface, text, x, y, scale, COLOR_TEXT)
+
+    @staticmethod
+    def _draw_pixel_text(
+        surface: pygame.Surface,
+        text: str,
+        x: int,
+        y: int,
+        scale: int,
+        color: tuple[int, int, int],
+    ) -> None:
+        for char_index, char in enumerate(text):
+            glyph = PIXEL_FONT.get(char, PIXEL_FONT[" "])
+            for row, pattern in enumerate(glyph):
+                for column, pixel in enumerate(pattern):
+                    if pixel == "1":
+                        pygame.draw.rect(
+                            surface,
+                            color,
+                            (
+                                x + (char_index * 6 + column) * scale,
+                                y + row * scale,
+                                scale,
+                                scale,
+                            ),
+                        )

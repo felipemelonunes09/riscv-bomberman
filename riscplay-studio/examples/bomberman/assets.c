@@ -52,7 +52,7 @@ const Asset enemy_assets[ENEMY_ASSET_COUNT] = {
     [ASSET_ENEMY_PURPLE] = {
         0x103220u,
         0x103320u,
-        24,
+        16,
         24
     }
 };

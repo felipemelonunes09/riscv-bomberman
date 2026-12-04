@@ -3,7 +3,7 @@
 
 #include "assets.h"
 #include "definition.h"
-#include <sys/_intsup.h>
+#include <stdint.h>
 
 typedef struct {
     int x;
@@ -55,7 +55,7 @@ typedef struct {
 typedef struct {
     Map map;
     Character player;
-    Enemy enemies[3];
+    Enemy enemies[MAX_ENEMY_COUNT];
     Bomb bombs[MAX_BOMB_COUNT];
     Explosion explosions[MAX_EXPLOSION_COUNT];
     GameState state;

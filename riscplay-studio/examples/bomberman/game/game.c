@@ -7,10 +7,7 @@
 #include "../context.h"
 #include "../definition.h"
 #include "bomberman_audio.h"
-#include <complex.h>
 #include <stdint.h>
-#include <sys/_intsup.h>
-#include <sys/cdefs.h>
 #include "enemy.h"
 
 static RenderItem render_queue[MAX_RENDER_ITEMS];
@@ -22,7 +19,9 @@ static int add_renderQueue(const RenderItem *item)
     if (layer_index >= MAX_RENDER_ITEMS)
         return 0;
 
-    render_queue[layer_index] = *item;
+    render_queue[layer_index].asset = item->asset;
+    render_queue[layer_index].x = item->x;
+    render_queue[layer_index].y = item->y;
     layer_index++;
 
     return 1;
@@ -380,11 +379,27 @@ void game_placeableTick(Context* ctx)
 void game_tick(Context *ctx)
 {
     if (ctx->state == GAME_STATE_GAME_OVER)
+    {
+        unsigned death_frame = ctx->player.frame / 8u;
+
+        if (death_frame <= ASSET_CHAR_DEAD_6 - ASSET_CHAR_DEAD_0)
+        {
+            ctx->player.asset =
+                (CharacterAsset)(ASSET_CHAR_DEAD_0 + death_frame);
+            ctx->player.frame++;
+        }
+        else if (ctx->input != 0)
+        {
+            context_create();
+        }
         return;
+    }
 
     game_playerTick(ctx);
 
     enemy_tick(ctx);
+    if (ctx->state == GAME_STATE_GAME_OVER)
+        return;
 
     game_placeableTick(ctx);
 }

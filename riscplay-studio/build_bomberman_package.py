@@ -4,10 +4,13 @@
 from __future__ import annotations
 
 import json
+import io
 import struct
 import sys
 import uuid
 from pathlib import Path
+
+from PIL import Image
 
 from asset_manager import convert
 
@@ -90,9 +93,20 @@ def main() -> None:
 
     for filename in ENEMY_FILES:
             png_path = ASSET_ROOT / "enemies" / filename
+            if not png_path.exists():
+                png_path = (
+                    ASSET_ROOT
+                    / "bomberman_sprites_individuais"
+                    / "enemies"
+                    / filename
+                )
+            enemy_image = Image.open(png_path).convert("RGBA")
+            enemy_image = enemy_image.resize((16, 24), Image.Resampling.NEAREST)
+            enemy_buffer = io.BytesIO()
+            enemy_image.save(enemy_buffer, format="PNG")
             specs.append({
                 "name": filename,
-                "data": png_path.read_bytes(),
+                "data": enemy_buffer.getvalue(),
             })
 
     asset_binary, _header, entries = convert(specs, base=ASSET_BASE)

@@ -8,6 +8,7 @@ void bomb_init(Bomb* bomb)
 {
     bomb->asset = ASSET_PLACEABLE_BOMB_1;
     bomb->timer = 0;
+    bomb->countdown = 0;
 }
 
 
@@ -23,8 +24,17 @@ void bomb_tick(Context* ctx, Bomb* bomb)
 
         if (ctx->explosions_count < MAX_EXPLOSION_COUNT)
         {
-            explosion_init(&ctx->explosions[ctx->explosions_count], bomb);
+            Explosion *explosion =
+                &ctx->explosions[ctx->explosions_count];
+            explosion_init(ctx, explosion, bomb);
             ctx->explosions_count++;
+            explosion_applyDamage(ctx, explosion);
+        }
+        else
+        {
+            Explosion explosion;
+            explosion_init(ctx, &explosion, bomb);
+            explosion_applyDamage(ctx, &explosion);
         }
 
         ctx->bombs_count--;

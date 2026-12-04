@@ -43,13 +43,16 @@ typedef struct {
 typedef struct {
     int x;
     int y;
-    unsigned radius;
     unsigned timer;
+    unsigned up;
+    unsigned down;
+    unsigned left;
+    unsigned right;
     PlaceableAsset asset;
 } Explosion;
 
 typedef struct {
-    const char * const * tiles;
+    char tiles[MAP_HEIGHT][MAP_WIDTH];
 } Map;
 
 typedef struct {

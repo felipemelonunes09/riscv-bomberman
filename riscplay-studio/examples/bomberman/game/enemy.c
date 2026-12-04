@@ -353,9 +353,7 @@ void enemy_tick(Context *ctx)
         /* Verifica contato com o jogador. */
         if (enemy_checkPlayerCollision(ctx, enemy))
         {
-            ctx->state = GAME_STATE_GAME_OVER;
-            ctx->player.asset = ASSET_CHAR_DEAD_0;
-            ctx->player.frame = 0;
+            game_killPlayer(ctx);
             return;
         }
     }

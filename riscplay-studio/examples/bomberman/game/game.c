@@ -73,8 +73,8 @@ void game_renderPlaceables(Context *ctx)
     for (i = 0; i < ctx->bombs_count; i++)
     {
         render_item.asset  = &placeable_assets[ctx->bombs[i].asset];
-        render_item.x      = ctx->bombs[i].x - 1;
-        render_item.y      = ctx->bombs[i].y + 5;
+        render_item.x      = ctx->bombs[i].x;
+        render_item.y      = ctx->bombs[i].y;
         add_renderQueue(&render_item);
     }
 
@@ -169,7 +169,7 @@ static int game_checkCollisionBox(
         {
             tile = ctx->map.tiles[tile_y][tile_x];
 
-            if (tile == 'W' || tile == 'B')
+            if (tile == 'W' || tile == 'S' || tile == 'B')
                 return 1;
         }
     }
@@ -295,18 +295,48 @@ void game_animateCharacter(Character* character) {
 }
 
 void game_actionCharacter(Context* ctx, Character* character, int action) {
+    int tile_x;
+    int tile_y;
+    int bomb_x;
+    int bomb_y;
+    unsigned i;
 
     if (character->bomb_cooldown > 0) return ;
     if (ctx->bombs_count >= MAX_BOMB_COUNT) return ;
 
     if (action == 1) {
-        bomb_init(&ctx->bombs[ctx->bombs_count]);
-        ctx->bombs[ctx->bombs_count].x = character->x;
-        ctx->bombs[ctx->bombs_count].y = character->y;
-        ctx->bombs_count++;
-    }
+        tile_x = (character->x + (int)CHAR_WIDTH / 2) / TILE_SIZE;
+        tile_y = (
+            character->y +
+            PLAYER_HITBOX_Y +
+            PLAYER_HITBOX_HEIGHT / 2 -
+            MAP_OFFSET_Y
+        ) / TILE_SIZE;
 
-    character->bomb_cooldown = BOMB_PLACEMENT_COOLDOWN_FRAMES;
+        if (tile_x < 0 || tile_x >= MAP_WIDTH ||
+            tile_y < 0 || tile_y >= MAP_HEIGHT)
+            return;
+
+        if (ctx->map.tiles[tile_y][tile_x] == 'W' ||
+            ctx->map.tiles[tile_y][tile_x] == 'B' ||
+            ctx->map.tiles[tile_y][tile_x] == 'S')
+            return;
+
+        bomb_x = tile_x * TILE_SIZE;
+        bomb_y = MAP_OFFSET_Y + tile_y * TILE_SIZE;
+        for (i = 0; i < ctx->bombs_count; i++)
+        {
+            if (ctx->bombs[i].x == bomb_x &&
+                ctx->bombs[i].y == bomb_y)
+                return;
+        }
+
+        bomb_init(&ctx->bombs[ctx->bombs_count]);
+        ctx->bombs[ctx->bombs_count].x = bomb_x;
+        ctx->bombs[ctx->bombs_count].y = bomb_y;
+        ctx->bombs_count++;
+        character->bomb_cooldown = BOMB_PLACEMENT_COOLDOWN_FRAMES;
+    }
 }
 
 void game_playerTick(Context *ctx)
@@ -345,6 +375,10 @@ void game_placeableTick(Context* ctx)
 
     while (i < ctx->explosions_count)
     {
+        explosion_applyDamage(ctx, &ctx->explosions[i]);
+        if (ctx->state == GAME_STATE_GAME_OVER)
+            return;
+
         if (explosion_tick(&ctx->explosions[i]))
         {
             i++;
@@ -359,8 +393,11 @@ void game_placeableTick(Context* ctx)
 
             ctx->explosions[i].x = last_explosion->x;
             ctx->explosions[i].y = last_explosion->y;
-            ctx->explosions[i].radius = last_explosion->radius;
             ctx->explosions[i].timer = last_explosion->timer;
+            ctx->explosions[i].up = last_explosion->up;
+            ctx->explosions[i].down = last_explosion->down;
+            ctx->explosions[i].left = last_explosion->left;
+            ctx->explosions[i].right = last_explosion->right;
             ctx->explosions[i].asset = last_explosion->asset;
         }
     }
@@ -371,6 +408,8 @@ void game_placeableTick(Context* ctx)
         unsigned bombs_count = ctx->bombs_count;
 
         bomb_tick(ctx, &ctx->bombs[i]);
+        if (ctx->state == GAME_STATE_GAME_OVER)
+            return;
 
         if (ctx->bombs_count == bombs_count) i++;
     }
@@ -402,4 +441,15 @@ void game_tick(Context *ctx)
         return;
 
     game_placeableTick(ctx);
+}
+
+void game_killPlayer(Context *ctx)
+{
+    if (ctx->state != GAME_STATE_PLAYING)
+        return;
+
+    ctx->state = GAME_STATE_GAME_OVER;
+    ctx->player.asset = ASSET_CHAR_DEAD_0;
+    ctx->player.frame = 0;
+    ctx->player.moving = 0;
 }

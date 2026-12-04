@@ -22,4 +22,6 @@ int game_checkEnemyCollision(
     int y
 );
 
+void game_killPlayer(Context *ctx);
+
 #endif

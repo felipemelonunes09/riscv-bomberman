@@ -30,9 +30,16 @@ static TileAsset map_tileToAsset(char tile)
 
 void map_init(Map *map)
 {
+    int x;
+    int y;
+
     if (map ==  0) return ;
 
-    map->tiles = level1_MapTiles;
+    for (y = 0; y < MAP_HEIGHT; y++)
+    {
+        for (x = 0; x < MAP_WIDTH; x++)
+            map->tiles[y][x] = level1_MapTiles[y][x];
+    }
 }
 
 unsigned map_getRender(const Map *map, RenderItem *output, unsigned capacity)
@@ -41,7 +48,7 @@ unsigned map_getRender(const Map *map, RenderItem *output, unsigned capacity)
     int x = 0;
     int y = 0;
 
-    if (map == 0 || map->tiles == 0 || output == 0) return 0;
+    if (map == 0 || output == 0) return 0;
 
     for (y = 0; y < MAP_HEIGHT; y++)
     {

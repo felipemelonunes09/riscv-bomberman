@@ -20,10 +20,11 @@ Context* context_create(void) {
     context.bombs_count = 0;
     context.explosions_count = 0;
     context.input = 0;
+    context.state_timer = 0;
 
     map_init(&context.map);
 
-    context.state = GAME_STATE_PLAYING;
+    context.state = GAME_STATE_STAGE_INTRO;
     context.enemies_count = MAX_ENEMY_COUNT;
     enemy_init(&context);
 

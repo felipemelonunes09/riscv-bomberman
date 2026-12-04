@@ -3,6 +3,7 @@
 #include "context.h"
 #include "definition.h"
 #include "explosion.h"
+#include "../bomberman_audio.h"
 
 void bomb_init(Bomb* bomb)
 {
@@ -17,10 +18,19 @@ void bomb_tick(Context* ctx, Bomb* bomb)
     unsigned frame;
 
     bomb->timer += FRAME_TIME_MS;
+    bomb->countdown += FRAME_TIME_MS;
+
+    if ((unsigned)bomb->countdown >= BOMB_FUSE_TICK_MS)
+    {
+        bomb->countdown -= (int)BOMB_FUSE_TICK_MS;
+        bomberman_audio_bomb_tick();
+    }
 
     if (bomb->timer >= BOMB_EXPLOSION_TIME)
     {
         unsigned index = (unsigned)(bomb - ctx->bombs);
+
+        bomberman_audio_explode();
 
         if (ctx->explosions_count < MAX_EXPLOSION_COUNT)
         {

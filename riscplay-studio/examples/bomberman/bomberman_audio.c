@@ -30,6 +30,88 @@
 
 #define ARRAY_LEN(arr) ((uint16_t)(sizeof(arr) / sizeof((arr)[0])))
 
+typedef struct {
+    uint16_t frequency_hz;
+    uint16_t duration_ms;
+    uint8_t volume;
+} AudioCueTone;
+
+static const AudioCueTone stage_start_cue[] = {
+    {523, 80, 7},
+    {784, 100, 8},
+    {1047, 200, 9}
+};
+
+static const AudioCueTone player_death_cue[] = {
+    {784, 75, 8},
+    {587, 85, 8},
+    {392, 95, 8},
+    {262, 170, 9}
+};
+
+static const AudioCueTone game_over_cue[] = {
+    {659, 100, 7},
+    {523, 100, 7},
+    {392, 110, 8},
+    {262, 160, 9}
+};
+
+static const AudioCueTone enemy_death_cue[] = {
+    {784, 45, 7},
+    {1175, 90, 9}
+};
+
+static const AudioCueTone bomb_placement_cue[] = {
+    {294, 45, 6},
+    {220, 70, 7}
+};
+
+static const AudioCueTone *active_cue;
+static uint8_t active_cue_count;
+static uint8_t active_cue_index;
+static uint16_t active_cue_remaining_ms;
+static uint16_t explosion_sfx_remaining_ms;
+static const AudioCueTone *pending_death_cue;
+static uint8_t pending_death_cue_count;
+
+static void audio_clearCue(void)
+{
+    active_cue = 0;
+    active_cue_count = 0;
+    active_cue_index = 0;
+    active_cue_remaining_ms = 0;
+}
+
+static void audio_startCueStep(void)
+{
+    const AudioCueTone *tone;
+
+    if (active_cue == 0 || active_cue_index >= active_cue_count)
+    {
+        audio_clearCue();
+        return;
+    }
+
+    tone = &active_cue[active_cue_index];
+    active_cue_remaining_ms = tone->duration_ms;
+    riscplay_audio_sfx_tone(
+        tone->frequency_hz,
+        tone->duration_ms,
+        tone->volume
+    );
+}
+
+static void audio_playCue(const AudioCueTone *cue, uint8_t count)
+{
+    explosion_sfx_remaining_ms = 0;
+    pending_death_cue = 0;
+    pending_death_cue_count = 0;
+    audio_clearCue();
+    active_cue = cue;
+    active_cue_count = count;
+    audio_startCueStep();
+}
+
 /*
  * rp_note_t = {{RP_PULSE1 (melodia), RP_PULSE2 (harmonia), RP_TRIANGLE (baixo)}, noise, units}
  * units = duração em semicolcheias (16 units = 1 compasso 4/4)
@@ -115,6 +197,10 @@ static const rp_song_t bomberman_song = {
 };
 
 void bomberman_audio_init(void) {
+    audio_clearCue();
+    explosion_sfx_remaining_ms = 0;
+    pending_death_cue = 0;
+    pending_death_cue_count = 0;
     riscplay_audio_init();
     riscplay_audio_all_off();
 
@@ -127,26 +213,127 @@ void bomberman_audio_init(void) {
 }
 
 void bomberman_audio_tick(void) {
-    /* elapsed_ms = 16 ms por quadro (~60 FPS) */
-    riscplay_audio_update_ms(16);
+    bomberman_audio_tick_ms(16u);
 }
 
 void bomberman_audio_tick_ms(uint32_t elapsed_ms) {
-    riscplay_audio_update_ms(elapsed_ms);
+    while (elapsed_ms != 0)
+    {
+        uint32_t slice = elapsed_ms;
+
+        if (explosion_sfx_remaining_ms != 0)
+        {
+            if (slice > explosion_sfx_remaining_ms)
+                slice = explosion_sfx_remaining_ms;
+
+            riscplay_audio_update_ms(slice);
+            elapsed_ms -= slice;
+            explosion_sfx_remaining_ms =
+                (uint16_t)(explosion_sfx_remaining_ms - slice);
+
+            if (explosion_sfx_remaining_ms == 0 &&
+                pending_death_cue != 0)
+            {
+                const AudioCueTone *cue = pending_death_cue;
+                uint8_t count = pending_death_cue_count;
+
+                pending_death_cue = 0;
+                pending_death_cue_count = 0;
+                audio_playCue(cue, count);
+            }
+
+            continue;
+        }
+
+        if (active_cue == 0)
+        {
+            riscplay_audio_update_ms(elapsed_ms);
+            return;
+        }
+
+        if (slice > active_cue_remaining_ms)
+            slice = active_cue_remaining_ms;
+
+        riscplay_audio_update_ms(slice);
+        elapsed_ms -= slice;
+        active_cue_remaining_ms =
+            (uint16_t)(active_cue_remaining_ms - slice);
+
+        if (active_cue_remaining_ms == 0)
+        {
+            active_cue_index++;
+            audio_startCueStep();
+        }
+    }
+
+    if (elapsed_ms != 0)
+        riscplay_audio_update_ms(elapsed_ms);
+}
+
+void bomberman_audio_stage_start(void) {
+    audio_playCue(stage_start_cue, ARRAY_LEN(stage_start_cue));
+}
+
+void bomberman_audio_game_over(void) {
+    audio_playCue(game_over_cue, ARRAY_LEN(game_over_cue));
+}
+
+void bomberman_audio_player_death(void) {
+    if (explosion_sfx_remaining_ms != 0)
+    {
+        pending_death_cue = player_death_cue;
+        pending_death_cue_count = ARRAY_LEN(player_death_cue);
+        return;
+    }
+
+    audio_playCue(player_death_cue, ARRAY_LEN(player_death_cue));
+}
+
+void bomberman_audio_enemy_death(void) {
+    if (explosion_sfx_remaining_ms != 0)
+    {
+        pending_death_cue = enemy_death_cue;
+        pending_death_cue_count = ARRAY_LEN(enemy_death_cue);
+        return;
+    }
+
+    audio_playCue(enemy_death_cue, ARRAY_LEN(enemy_death_cue));
 }
 
 void bomberman_audio_walk(void) {
+    if (active_cue != 0 || riscplay_audio_sfx_active())
+        return;
+
     riscplay_audio_sfx_tone(110, 35, 3);
 }
 
 void bomberman_audio_place_bomb(void) {
-    riscplay_audio_sfx_tone(220, 70, 7);
+    audio_playCue(bomb_placement_cue, ARRAY_LEN(bomb_placement_cue));
+}
+
+void bomberman_audio_bomb_tick(void) {
+    if (riscplay_audio_sfx_active())
+        return;
+
+    explosion_sfx_remaining_ms = 0;
+    pending_death_cue = 0;
+    pending_death_cue_count = 0;
+    audio_clearCue();
+    riscplay_audio_sfx_tone(660, 35, 5);
 }
 
 void bomberman_audio_explode(void) {
+    pending_death_cue = 0;
+    pending_death_cue_count = 0;
+    audio_clearCue();
+    explosion_sfx_remaining_ms = 260;
     riscplay_audio_sfx_noise(1, 260, 10);
 }
 
 void bomberman_audio_powerup(void) {
+    explosion_sfx_remaining_ms = 0;
+    pending_death_cue = 0;
+    pending_death_cue_count = 0;
+    audio_clearCue();
     riscplay_audio_sfx_tone(880, 120, 8);
 }

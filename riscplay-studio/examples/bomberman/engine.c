@@ -14,6 +14,7 @@ static const uint32_t FRAMEBUFFERS[2] = {
 static const uint32_t DARK_BLUE     = 0xFF080C18u;
 static unsigned display_buffer      = 0;
 static unsigned draw_buffer         = 1;
+static const Asset *cached_asset;
 
 Context* engine_createContext() {
     return context_create();
@@ -55,15 +56,25 @@ static void engine_drawAsset(const Asset* asset, int x, int y)
     uint32_t copy_parameters;
     uint32_t render_parameters;
 
-    if (asset == 0) return ;
-    palette_command = 0x10000000u | (asset->palette << 7);
-    process_pixelUnit(palette_command, 0);
+    if (asset == 0 ||
+        x >= SCREEN_W ||
+        y >= SCREEN_H ||
+        x + asset->width <= 0 ||
+        y + asset->height <= 0)
+        return;
 
-    pixel_count = (uint32_t)asset->width * asset->height;
-    copy_command = asset->pixels << 7;
-    copy_parameters = pixel_count << 2;
+    if (asset != cached_asset)
+    {
+        palette_command = 0x10000000u | (asset->palette << 7);
+        process_pixelUnit(palette_command, 0);
 
-    process_pixelUnit(copy_command, copy_parameters);
+        pixel_count = (uint32_t)asset->width * asset->height;
+        copy_command = asset->pixels << 7;
+        copy_parameters = pixel_count << 2;
+
+        process_pixelUnit(copy_command, copy_parameters);
+        cached_asset = asset;
+    }
 
     destination = FRAMEBUFFERS[draw_buffer] + (uint32_t)(y * 320) + (uint32_t)x;
 
@@ -120,17 +131,45 @@ void engine_draw(Engine *engine)
     unsigned previous_display;
     unsigned i;
     unsigned render_count;
+    uint32_t background_color;
 
     render_items = game_getRender(engine->ctx, &render_count);
 
+    cached_asset = 0;
     target = FRAMEBUFFERS[draw_buffer];
     fill_command = 0x30000000u | (target << 7);
 
-    process_pixelUnit(fill_command, DARK_BLUE);
+    background_color = engine->ctx->state == GAME_STATE_STAGE_INTRO
+        ? 0xFF000000u
+        : DARK_BLUE;
+    process_pixelUnit(fill_command, background_color);
 
     for (i = 0; i < render_count; i++)
     {
         engine_drawAsset(render_items[i].asset, render_items[i].x, render_items[i].y);
+    }
+
+    if (engine->ctx->state == GAME_STATE_GAME_OVER)
+    {
+        unsigned fade_level =
+            engine->ctx->state_timer / DEATH_FADE_STEP_MS;
+        int x;
+        int y;
+
+        if (fade_level >= DEATH_FADE_LEVEL_COUNT)
+            fade_level = DEATH_FADE_LEVEL_COUNT - 1u;
+
+        for (y = 0; y < SCREEN_H; y += FADE_OVERLAY_TILE_SIZE)
+        {
+            for (x = 0; x < SCREEN_W; x += FADE_OVERLAY_TILE_SIZE)
+            {
+                engine_drawAsset(
+                    &ui_assets[ASSET_UI_FADE_1 + fade_level],
+                    x,
+                    y
+                );
+            }
+        }
     }
 
     wait_pixelUnit();

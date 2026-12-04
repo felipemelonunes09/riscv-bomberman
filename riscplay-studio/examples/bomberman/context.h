@@ -63,6 +63,7 @@ typedef struct {
     Explosion explosions[MAX_EXPLOSION_COUNT];
     GameState state;
     uint16_t input;
+    unsigned state_timer;
     unsigned bombs_count;
     unsigned explosions_count;
     unsigned enemies_count;

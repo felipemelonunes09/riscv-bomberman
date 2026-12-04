@@ -58,6 +58,27 @@ typedef enum {
     ENEMY_ASSET_COUNT
 } EnemyAsset;
 
+typedef enum {
+    ASSET_UI_STAGE_1 = 0,
+    ASSET_UI_FADE_1,
+    ASSET_UI_FADE_2,
+    ASSET_UI_FADE_3,
+    ASSET_UI_FADE_4,
+    ASSET_UI_FADE_5,
+    ASSET_UI_FADE_6,
+    ASSET_UI_FADE_7,
+    ASSET_UI_FADE_8,
+    ASSET_UI_FADE_9,
+    ASSET_UI_FADE_10,
+    ASSET_UI_FADE_11,
+    ASSET_UI_FADE_12,
+    ASSET_UI_FADE_13,
+    ASSET_UI_FADE_14,
+    ASSET_UI_FADE_15,
+    ASSET_UI_FADE_16,
+    UI_ASSET_COUNT
+} UIAsset;
+
 typedef struct {
     uint32_t palette;
     uint32_t pixels;
@@ -69,5 +90,6 @@ extern const Asset assets[ASSET_COUNT]; // WIP: Change to CharacterAssets
 extern const Asset tile_assets[TILE_ASSET_COUNT];
 extern const Asset placeable_assets[PLACEABLE_COUNT];
 extern const Asset enemy_assets[ENEMY_ASSET_COUNT];
+extern const Asset ui_assets[UI_ASSET_COUNT];
 
 #endif

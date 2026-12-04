@@ -3,6 +3,7 @@
 #include "context.h"
 #include "definition.h"
 #include "game.h"
+#include "../bomberman_audio.h"
 
 static unsigned explosion_castRay(
     Context *ctx,
@@ -142,6 +143,7 @@ static int explosion_hitsBox(
 void explosion_applyDamage(Context *ctx, const Explosion *explosion)
 {
     unsigned i;
+    int enemy_killed = 0;
 
     if (ctx->state != GAME_STATE_PLAYING)
         return;
@@ -168,8 +170,14 @@ void explosion_applyDamage(Context *ctx, const Explosion *explosion)
                 enemy->y + ENEMY_HITBOX_Y,
                 ENEMY_HITBOX_WIDTH,
                 ENEMY_HITBOX_HEIGHT))
+        {
             enemy->active = 0;
+            enemy_killed = 1;
+        }
     }
+
+    if (enemy_killed)
+        bomberman_audio_enemy_death();
 }
 
 static void explosion_addRender(

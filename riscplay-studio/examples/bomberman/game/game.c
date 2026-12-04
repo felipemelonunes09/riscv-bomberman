@@ -101,6 +101,18 @@ const RenderItem* game_getRender(Context *ctx, unsigned *count)
 
     *count = 0;
 
+    if (ctx->state == GAME_STATE_STAGE_INTRO)
+    {
+        render_queue[layer_index].asset = &ui_assets[ASSET_UI_STAGE_1];
+        render_queue[layer_index].x =
+            (SCREEN_W - ui_assets[ASSET_UI_STAGE_1].width) / 2;
+        render_queue[layer_index].y =
+            (SCREEN_H - ui_assets[ASSET_UI_STAGE_1].height) / 2;
+        layer_index++;
+        *count = layer_index;
+        return render_queue;
+    }
+
     game_renderMap(&ctx->map);
     game_renderPlaceables(ctx);
     // change this to game_renderCharacter(ctx->player)
@@ -336,6 +348,7 @@ void game_actionCharacter(Context* ctx, Character* character, int action) {
         ctx->bombs[ctx->bombs_count].y = bomb_y;
         ctx->bombs_count++;
         character->bomb_cooldown = BOMB_PLACEMENT_COOLDOWN_FRAMES;
+        bomberman_audio_place_bomb();
     }
 }
 
@@ -417,19 +430,37 @@ void game_placeableTick(Context* ctx)
 
 void game_tick(Context *ctx)
 {
+    if (ctx->state == GAME_STATE_STAGE_INTRO)
+    {
+        ctx->state_timer += FRAME_TIME_MS;
+        if (ctx->state_timer >= STAGE_INTRO_DURATION_MS)
+        {
+            ctx->state = GAME_STATE_PLAYING;
+            ctx->state_timer = 0;
+        }
+        return;
+    }
+
     if (ctx->state == GAME_STATE_GAME_OVER)
     {
-        unsigned death_frame = ctx->player.frame / 8u;
-
-        if (death_frame <= ASSET_CHAR_DEAD_6 - ASSET_CHAR_DEAD_0)
+        if (ctx->player.frame <
+            (ASSET_CHAR_DEAD_6 - ASSET_CHAR_DEAD_0 + 1u) * 8u)
         {
+            unsigned death_frame = ctx->player.frame / 8u;
             ctx->player.asset =
                 (CharacterAsset)(ASSET_CHAR_DEAD_0 + death_frame);
             ctx->player.frame++;
         }
-        else if (ctx->input != 0)
+
+        ctx->state_timer += FRAME_TIME_MS;
+        if (ctx->state_timer >= GAME_OVER_SOUND_DELAY_MS &&
+            ctx->state_timer - FRAME_TIME_MS < GAME_OVER_SOUND_DELAY_MS)
+            bomberman_audio_game_over();
+
+        if (ctx->state_timer >= DEATH_RESTART_DELAY_MS)
         {
             context_create();
+            bomberman_audio_stage_start();
         }
         return;
     }
@@ -449,7 +480,9 @@ void game_killPlayer(Context *ctx)
         return;
 
     ctx->state = GAME_STATE_GAME_OVER;
+    bomberman_audio_player_death();
     ctx->player.asset = ASSET_CHAR_DEAD_0;
     ctx->player.frame = 0;
     ctx->player.moving = 0;
+    ctx->state_timer = 0;
 }

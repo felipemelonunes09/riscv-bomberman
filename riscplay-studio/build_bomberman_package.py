@@ -48,6 +48,64 @@ EXPLOSION_FILES = (
 ENEMY_FILES = (
     "purple_1.png",
 )
+UI_FADE_LEVELS = 16
+UI_FADE_TILE_SIZE = 120
+
+
+def build_stage_title() -> bytes:
+    glyphs = {
+        "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
+        "t": ("00100", "00100", "11111", "00100", "00100", "00101", "00010"),
+        "a": ("00000", "01110", "00001", "01111", "10001", "10011", "01101"),
+        "g": ("00000", "01111", "10001", "10001", "01111", "00001", "01110"),
+        "e": ("00000", "01110", "10001", "11111", "10000", "01110", "00000"),
+        " ": ("00000",) * 7,
+        "1": ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
+    }
+    image = Image.new("RGBA", (96, 24), (0, 0, 0, 0))
+    scale = 2
+    text = "Stage 1"
+    x_start = (image.width - (len(text) * 5 + (len(text) - 1)) * scale) // 2
+    y_start = (image.height - 7 * scale) // 2
+
+    for char_index, char in enumerate(text):
+        for row, pattern in enumerate(glyphs[char]):
+            for column, pixel in enumerate(pattern):
+                if pixel != "1":
+                    continue
+                x = x_start + char_index * 6 * scale + column * scale
+                y = y_start + row * scale
+                for dy in range(scale):
+                    for dx in range(scale):
+                        image.putpixel((x + dx, y + dy), (255, 255, 255, 255))
+
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def build_fade_overlay(level: int) -> bytes:
+    bayer = (
+        (0, 8, 2, 10),
+        (12, 4, 14, 6),
+        (3, 11, 1, 9),
+        (15, 7, 13, 5),
+    )
+    image = Image.new(
+        "RGBA",
+        (UI_FADE_TILE_SIZE, UI_FADE_TILE_SIZE),
+        (0, 0, 0, 0),
+    )
+    pixels = image.load()
+
+    for y in range(UI_FADE_TILE_SIZE):
+        for x in range(UI_FADE_TILE_SIZE):
+            if bayer[y % 4][x % 4] < level:
+                pixels[x, y] = (0, 0, 0, 255)
+
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 def main() -> None:
     if len(sys.argv) != 3:
@@ -108,6 +166,16 @@ def main() -> None:
                 "name": filename,
                 "data": enemy_buffer.getvalue(),
             })
+
+    specs.append({
+        "name": "ui_stage_1.png",
+        "data": build_stage_title(),
+    })
+    for level in range(1, UI_FADE_LEVELS + 1):
+        specs.append({
+            "name": f"ui_fade_{level:02d}.png",
+            "data": build_fade_overlay(level),
+        })
 
     asset_binary, _header, entries = convert(specs, base=ASSET_BASE)
     writes = list(struct.iter_unpack("<II", asset_binary))
